@@ -44,3 +44,6 @@ graphify-out/
 # Agent skills (npx skills) — 본체는 커밋하지 않고 skills-lock.json 으로 복원 (npx skills experimental_install)
 .agents/skills/
 .claude/skills/design-taste-frontend
+
+# taste-skill 작업 상태·점검 스크린샷 (어느 폴더에 생겨도 제외)
+.taste-skill/

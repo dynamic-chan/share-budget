@@ -14,9 +14,11 @@ import org.springframework.web.bind.annotation.RestController;
 import com.sharedledger.domain.auth.dto.AuthResponse;
 import com.sharedledger.domain.auth.dto.EmailAvailabilityResponse;
 import com.sharedledger.domain.auth.dto.LoginRequest;
+import com.sharedledger.domain.auth.dto.PasswordResetRequests;
 import com.sharedledger.domain.auth.dto.SignupRequest;
 import com.sharedledger.domain.auth.service.AuthService;
 import com.sharedledger.domain.auth.service.ClientInfo;
+import com.sharedledger.domain.auth.service.PasswordResetService;
 import com.sharedledger.domain.auth.service.SessionIssuer.AuthSession;
 import com.sharedledger.global.error.BusinessException;
 import com.sharedledger.global.error.ErrorCode;
@@ -40,6 +42,7 @@ public class AuthController {
 
     private final AuthService authService;
     private final RefreshCookieManager cookieManager;
+    private final PasswordResetService passwordResetService;
 
     @Operation(summary = "회원가입", description = "개인 가계부를 자동 생성하고 바로 로그인 상태로 응답한다.", security = {})
     @PostMapping("/signup")
@@ -82,6 +85,29 @@ public class AuthController {
     @PostMapping("/logout")
     public ResponseEntity<ApiResponse<Void>> logout(HttpServletRequest http) {
         authService.logout(cookieManager.read(http));
+        return ResponseEntity.ok()
+                .header(HttpHeaders.SET_COOKIE, cookieManager.clear().toString())
+                .body(ApiResponse.ok());
+    }
+
+    @Operation(summary = "비밀번호 재설정 메일 요청",
+            description = "가입된 이메일이면 30분 동안 한 번 쓸 수 있는 재설정 링크를 보낸다. 가입 여부와 관계없이 같은 응답(200).",
+            security = {})
+    @PostMapping("/password-reset/request")
+    public ApiResponse<Void> requestPasswordReset(@Valid @RequestBody PasswordResetRequests.Request request,
+                                                  HttpServletRequest http) {
+        passwordResetService.request(request.email(), ClientInfo.from(http));
+        return ApiResponse.ok();
+    }
+
+    @Operation(summary = "비밀번호 재설정",
+            description = "메일 링크의 토큰으로 새 비밀번호를 정한다. 성공하면 모든 기기에서 로그아웃되므로 다시 로그인한다.",
+            security = {})
+    @PostMapping("/password-reset/confirm")
+    public ResponseEntity<ApiResponse<Void>> confirmPasswordReset(@Valid @RequestBody PasswordResetRequests.Confirm request,
+                                                                  HttpServletRequest http) {
+        passwordResetService.confirm(request.token(), request.newPassword(), ClientInfo.from(http));
+        // 이 브라우저에 남은 Refresh 쿠키도 지운다 (서버에서는 이미 모두 폐기됨)
         return ResponseEntity.ok()
                 .header(HttpHeaders.SET_COOKIE, cookieManager.clear().toString())
                 .body(ApiResponse.ok());

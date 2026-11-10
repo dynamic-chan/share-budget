@@ -27,7 +27,7 @@
 8. 정산(REQUESTED/COMPLETED)에 포함된 거래는 수정·삭제 잠금. 정산 시점 데이터는 스냅샷 보존, 취소·재계산 이력 보존
 9. 대시보드에서 서로 다른 가계부 금액을 합산해 하나의 잔액처럼 표시 금지
 10. 확정된 결정 사항(REQUIREMENTS §5 D-xx, 2026-11-09 확정)은 사용자 확인 없이 변경·확장 금지. 정책 충돌 시 대안 제시
-11. taste-skill(`design-taste-frontend`)은 랜딩 페이지용(마지막 마무리 단계). 앱 화면 디자인 재설정은 완료됨 — 규칙은 docs/DEVELOPMENT.md §1.3 (D-25)
+11. taste-skill(`design-taste-frontend`)은 랜딩 페이지용. 앱 화면 디자인(docs/DEVELOPMENT.md §1.3, D-25)과 소개 랜딩(`frontend/public/landing`, §1.4, D-30) 모두 완료. 랜딩의 `assets/` 키트 파일은 수정 금지, 화면 속 예시 금액은 정책대로 계산된 값 유지
 
 ## 코딩 규칙
 - 작업 전 현재 구조 확인, 구현 전 계획 제시. 기존 파일 임의 삭제·덮어쓰기 금지
@@ -46,6 +46,8 @@
 - 비밀값(JWT, DB 비밀번호) 하드코딩 금지 — 환경변수/`.env`
 - 비밀번호 BCrypt, Refresh Token은 SHA-256 해시로 저장
 - 로그인 무차별 대입 방어(D-29): 계정 잠금은 `LoginAttemptService`, IP 제한은 `AuthRateLimitFilter`. 429 는 `TooManyRequestsException`(Retry-After). 새 인증 API 를 추가하면 IP 제한 규칙도 추가
+- 메일은 `MailService`(표준 SMTP)로만 보낸다. 비밀값이 든 메일(재설정 링크)은 커밋 후 비동기(`@TransactionalEventListener` + `@Async`)로 보내 응답 시간에 가입 여부가 드러나지 않게 한다 (D-31)
+- 약관·개인정보처리방침 내용을 바꾸면 `legalContent.ts` 의 `LEGAL_VERSION` 과 백엔드 `LegalTerms.CURRENT_VERSION` 을 함께 올린다 (D-32)
 - 인증 주체는 컨트롤러에서 `@CurrentUser AuthUser me` 로 받는다. 탈퇴 사용자 차단은 `UserReader.getActiveUser()` 사용
 - 현재 시각은 `Clock` 빈으로 주입(`Instant.now()` 직접 호출 금지) — 테스트는 `MutableClock` 으로 시간 이동
 - 프론트: `/books/:bookId/*` 화면은 `BookScope` 가 서버 권한 확인 후 렌더링, 하위 화면은 `useScopedBook()` 으로 가계부를 받는다. 쿼리 키는 `lib/queryKeys.ts`

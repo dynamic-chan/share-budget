@@ -3,7 +3,9 @@
 개인 가계부와 여러 개의 공유 가계부를 하나의 계정에서 관리하는 반응형 웹 서비스입니다.
 커플·부부·가족·친구가 함께 수입과 지출을 기록하고, 예산·통계를 확인하고, 공동 지출을 정산할 수 있습니다.
 
-> 현재 상태: **MVP 기능 + STEP 8(테스트·배포) 완료.** 남은 일: 소개 랜딩 페이지
+> 현재 상태: **MVP 기능 + STEP 8(테스트·배포) + 소개 랜딩 페이지 완료.**
+> 배포 준비: [docs/DEPLOY-CHECKLIST.md](docs/DEPLOY-CHECKLIST.md) (직접 할 일) → [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md)
+> 랜딩: 개발 서버 `http://localhost:5173/landing/index.html` (비로그인으로 `/` 에 오면 자동 이동) — [DEVELOPMENT.md §1.4](docs/DEVELOPMENT.md)
 
 ## 주요 기능 (MVP)
 
@@ -28,7 +30,7 @@
 ```
 .
 ├── backend/            Spring Boot API (Gradle)
-├── frontend/           React SPA (Vite)
+├── frontend/           React SPA (Vite) — public/landing/ 은 소개 랜딩(정적 페이지)
 ├── database/
 │   ├── schema.sql      전체 스키마 스냅샷
 │   ├── data.sql        초기 데이터 스냅샷

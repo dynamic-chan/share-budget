@@ -49,6 +49,13 @@ public class User extends SoftDeletableEntity {
     @Column(name = "last_login_at")
     private Instant lastLoginAt;
 
+    /** 동의한 이용약관·개인정보처리방침 버전 (D-32). V4 이전 가입자는 null */
+    @Column(name = "terms_version", length = 20)
+    private String termsVersion;
+
+    @Column(name = "terms_agreed_at")
+    private Instant termsAgreedAt;
+
     private User(String email, String passwordHash, String nickname) {
         this.email = normalizeEmail(email);
         this.passwordHash = passwordHash;
@@ -81,6 +88,12 @@ public class User extends SoftDeletableEntity {
 
     public void recordLogin(Instant now) {
         this.lastLoginAt = now;
+    }
+
+    /** 이용약관·개인정보 수집·이용 동의 기록 (D-32) */
+    public void agreeToTerms(String version, Instant now) {
+        this.termsVersion = version;
+        this.termsAgreedAt = now;
     }
 
     /**

@@ -47,6 +47,7 @@
 | 17 | refresh_tokens | 확장 | ✅ | Refresh Token |
 | 18 | **settlement_members** | **추가** | ✅ | 정산 시점 구성원별 결제액·부담액·잔액 |
 | 19 | **settlement_transactions** | **추가** | ✅ | 정산 시점 포함 거래·부담 내역 스냅샷 |
+| 20 | **password_reset_tokens** | **추가(V4)** | ✅ | 비밀번호 재설정 토큰 (D-31) |
 
 **추가 테이블 근거**
 - `settlement_members`: 원본 F07 "구성원별 결제/부담 금액 집계"를 정산 시점 값으로 보존해야 이후 거래 변경과 무관하게 정산 결과를 재현할 수 있다.
@@ -64,6 +65,8 @@
 | role | VARCHAR(20) | N | 'USER' | 시스템 권한 `USER`/`SYSTEM_ADMIN` (공통 카테고리 관리) |
 | status | VARCHAR(20) | N | 'ACTIVE' | `ACTIVE`/`WITHDRAWN` |
 | last_login_at | TIMESTAMPTZ | Y | | |
+| terms_version | VARCHAR(20) | Y | | V4. 동의한 이용약관·개인정보처리방침 버전(시행일). V4 이전 가입자는 NULL (D-32) |
+| terms_agreed_at | TIMESTAMPTZ | Y | | V4. 동의 시각. `ck_users_terms`: 두 컬럼은 함께 NULL 이거나 함께 값 |
 | created_at / updated_at | TIMESTAMPTZ | N | | |
 | deleted_at | TIMESTAMPTZ | Y | | 탈퇴 일시 |
 
@@ -318,6 +321,19 @@ user_id(PK·FK), default_book_id(FK books NULL), week_start_day INT DEFAULT 0 (0
 
 `uk_refresh_tokens_hash` UNIQUE(token_hash), `ix_refresh_tokens_user` (user_id), `ix_refresh_tokens_family` (family_id)
 
+### 3.20 password_reset_tokens (V4, D-31)
+| 컬럼 | 타입 | 설명 |
+|---|---|---|
+| id | BIGINT IDENTITY | PK |
+| user_id | BIGINT | FK users ON DELETE CASCADE |
+| token_hash | VARCHAR(64) | SHA-256 hex. 원문은 메일 링크에만 있음. `CHECK (~ '^[0-9a-f]{64}$')` |
+| expires_at | TIMESTAMPTZ | 발급 + 30분. `CHECK (expires_at > created_at)` |
+| used_at | TIMESTAMPTZ NULL | 사용 시각. 비밀번호가 바뀌면 같은 사용자의 남은 토큰도 모두 채운다 |
+| requested_ip | VARCHAR(45) | 요청 IP |
+| created_at | TIMESTAMPTZ | 앱의 Clock 기준 (발송 간격·시간당 한도 계산) |
+
+`uk_password_reset_tokens_hash` UNIQUE(token_hash), `ix_password_reset_tokens_user` (user_id, created_at)
+
 ## 4. 원본 추가 설계 요구사항 대응표
 
 | 원본 6장 요구 | 대응 |
@@ -361,6 +377,8 @@ user_id(PK·FK), default_book_id(FK books NULL), week_start_day INT DEFAULT 0 (0
 | `ck_settlements_completed` · `ck_settlements_canceled` | 상태와 처리 일시 일치 |
 | `ck_refresh_tokens_hash` | 토큰 원문 저장 방지(SHA-256 hex 형식만 허용) |
 | `ck_refresh_tokens_revoked` | 폐기된 토큰은 폐기 사유 필수 (V3) |
+| `ck_password_reset_tokens_hash` / `_expiry` | 재설정 토큰 원문 저장 방지, 만료가 발급보다 뒤 (V4) |
+| `ck_users_terms` | 약관 버전과 동의 시각은 함께 기록 (V4) |
 
 서비스에서만 검증하는 규칙: 부담액 합계 = 거래 금액, RATIO 합 = 100, 부담자·결제자는 ACTIVE 구성원, 개인 가계부 초대 금지, 마지막 ADMIN 보호, 정산 잠금 거래 수정 금지(D-05).
 

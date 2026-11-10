@@ -15,6 +15,11 @@ spring:
   lifecycle:
     timeout-per-shutdown-phase: 20s
 
+app:
+  mail:
+    # 운영에서는 SMTP 가 없으면 기동하지 않는다 (재설정 링크를 로그에 남기지 않기 위해)
+    require-smtp: true
+
 springdoc:
   api-docs:
     enabled: false

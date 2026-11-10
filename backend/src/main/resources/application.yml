@@ -19,6 +19,21 @@ spring:
       idle-timeout: 300000
       max-lifetime: 1500000
 
+  # 메일 (표준 SMTP). Gmail: MAIL_HOST=smtp.gmail.com, MAIL_PORT=587, MAIL_USERNAME=계정, MAIL_PASSWORD=앱 비밀번호
+  mail:
+    host: ${MAIL_HOST:}
+    port: ${MAIL_PORT:587}
+    username: ${MAIL_USERNAME:}
+    password: ${MAIL_PASSWORD:}
+    default-encoding: UTF-8
+    properties:
+      mail.smtp.auth: true
+      mail.smtp.starttls.enable: true
+      mail.smtp.starttls.required: true
+      mail.smtp.connectiontimeout: 5000
+      mail.smtp.timeout: 10000
+      mail.smtp.writetimeout: 10000
+
   jpa:
     open-in-view: false
     hibernate:
@@ -84,6 +99,18 @@ app:
       signup-per-ten-minutes: 20
       email-check-per-minute: 30
       refresh-per-minute: 60
+      password-reset-per-ten-minutes: 10   # 재설정 요청·확인 각각 (D-31)
+  # 비밀번호 재설정 (D-31)
+  password-reset:
+    ttl: 30m
+    resend-after: 60s    # 같은 계정으로 다시 보내기까지
+    max-per-hour: 5
+  # 서비스 메일. SMTP 접속은 아래 spring.mail (MAIL_HOST 가 없으면 개발용으로 로그에 남김)
+  mail:
+    from: ${MAIL_FROM:${MAIL_USERNAME:}}
+    from-name: Shared Ledger
+    public-url: ${APP_PUBLIC_URL:http://localhost:5173}
+    require-smtp: false
   auth:
     refresh-cookie:
       name: sl_refresh
@@ -102,6 +129,10 @@ springdoc:
   default-produces-media-type: application/json
 
 management:
+  health:
+    # SMTP 가 없으면(개발) 메일 헬스체크가 DOWN 이 되므로 끈다. 메일 실패는 발송 로그로 본다
+    mail:
+      enabled: false
   endpoints:
     web:
       exposure:

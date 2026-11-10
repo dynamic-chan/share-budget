@@ -150,6 +150,7 @@ erDiagram
 ```mermaid
 erDiagram
     users ||--o{ refresh_tokens : "issues"
+    users ||--o{ password_reset_tokens : "requests"
     users ||--|| user_settings : "has"
     books |o--o{ user_settings : "default_book_id"
     users ||--o{ audit_logs : "actor"
@@ -166,6 +167,13 @@ erDiagram
         uuid family_id
         timestamptz expires_at
         timestamptz revoked_at
+    }
+    password_reset_tokens {
+        bigint id PK
+        bigint user_id FK
+        varchar token_hash UK "SHA-256, 30분 1회용"
+        timestamptz expires_at
+        timestamptz used_at
     }
     user_settings {
         bigint user_id PK

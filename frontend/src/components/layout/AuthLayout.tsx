@@ -22,6 +22,10 @@ export function AuthLayout({ title, description, children, footer }: {
           <div className="mt-6">{children}</div>
         </div>
         {footer && <div className="mt-5 text-center text-sm text-ink-muted">{footer}</div>}
+        <nav className="mt-8 flex justify-center gap-4 text-xs text-ink-subtle" aria-label="약관">
+          <Link to="/terms" className="hover:text-ink">이용약관</Link>
+          <Link to="/privacy" className="hover:text-ink">개인정보처리방침</Link>
+        </nav>
       </main>
     </div>
   )

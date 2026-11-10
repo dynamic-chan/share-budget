@@ -21,7 +21,7 @@ export async function call(method, path, token, body) {
 /** 고유한 테스트 계정 생성 (e2e-*@example.com). 끝나면 cleanup() 으로 탈퇴 처리 */
 export async function signup(nickname) {
   const email = `e2e-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}@example.com`
-  const [s, d] = await call('POST', '/auth/signup', undefined, { email, password: PASSWORD, nickname })
+  const [s, d] = await call('POST', '/auth/signup', undefined, { email, password: PASSWORD, nickname, agreedToTerms: true })
   if (s !== 201) throw new Error(`테스트 계정 생성 실패 (${s}): ${JSON.stringify(d)}`)
   return { email, nickname, token: d.data.accessToken, id: d.data.user.id, personal: d.data.user.personalBookId }
 }

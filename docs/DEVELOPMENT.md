@@ -90,6 +90,29 @@ frontend/src
 - 테마: `<html data-theme="light|dark">`, 없으면 시스템 설정. 원본은 서버 `user_settings.theme`, 깜빡임 방지용으로 `localStorage` 에도 저장(`lib/theme.ts`, `index.html` 인라인 스크립트). 설정 > 화면 테마에서 변경
 - 차트는 텍스트 값 + 보조 막대(`BarList`). 색에만 의존하지 않는다
 
+### 1.4 소개 랜딩 페이지 (D-30, 2026-11-10)
+
+SPA 밖의 **정적 페이지** `frontend/public/landing/index.html`. Vite 가 그대로 `dist/landing/` 으로 복사한다.
+
+- 주소: `/landing/index.html` (개발 서버·Nginx 모두 `/landing/` 디렉터리 주소는 SPA 로 넘기므로 파일 이름까지 쓴다)
+- 진입: 비로그인으로 `/` 에 오면 `RequireAuth` 가 랜딩으로 전체 페이지 이동(`AuthGuards.tsx` 의 `GoToLanding`). 로그인 상태의 `/` 는 대시보드 그대로, 다른 보호 경로는 기존처럼 `/login?redirect=`
+- 버튼: "가계부 만들기" → `/signup`, "로그인" → `/login`
+- 제작: taste-skill(`design-taste-frontend`). 배정 결과 — 히어로 split, 효과 silk-folds(히어로 프레임), 카드 바탕 fluted-glass, 연출 liquid-type(`#private`), 내비 nav-centre, 푸터 footer-statement + close-word, 버튼 tonal
+- 디자인: 앱 라이트 테마와 같은 팔레트(white-mint-tiles)와 서체(Manrope + 한글 Pretendard). **라이트 한 가지로 고정** — 앱의 테마 설정·시스템 다크 모드를 따르지 않는다(설계한 화면 하나로 보여주기 위해, D-30)
+- 키트: `public/landing/assets/` 는 taste-skill 의 런타임 파일 일부를 복사한 것(MIT, `assets/LICENSE-taste-skill.txt`). **키트 파일은 고치지 않는다** — 페이지 전용 CSS 는 `index.html` 의 `<style>` 에만
+- 문구 규칙: 가격·"무료"는 정책이 정해질 때까지 쓰지 않는다. 화면 속 예시 금액은 실제 정책(원 단위 분할, 나머지는 결제자, 송금 ≤ N−1회)으로 계산한 값이다 — 숫자를 바꾸면 결제 합계 = 부담 합계, 정산 송금액을 다시 맞춘다
+- 수정 후 점검 (프로젝트 루트, 결과는 `.taste-skill/` 에 저장되고 git 제외):
+
+```bash
+S=.claude/skills/design-taste-frontend
+node $S/scripts/copy-lint.mjs frontend/public/landing/index.html --kind software
+node $S/assets/layout/check.mjs --url frontend/public/landing/index.html --profile .taste-skill/chrome-check --sizes 1440x900,1024x768,820x1180,768x1024,390x844
+node $S/scripts/consistency.mjs frontend/public/landing/index.html --widths 1440,1024,820,768,390 --rhythm-widths 1440,820,768,390 --profile .taste-skill/chrome-check --page software --category "공유 가계부 웹 앱" --primary "가계부 만들기"
+node $S/scripts/perf.mjs frontend/public/landing/index.html --profile .taste-skill/chrome-check
+```
+
+  `consistency.mjs` 는 페이지 폴더에도 `.taste-skill/` 을 만든다 — 커밋 전에 지운다(`.gitignore` 로 제외되어 있음). 2026-11-10 기준: gate PASS(면제 1건: 한글 제목에 맞지 않는 hero-lines 스트레스 테스트), 5개 화면 폭 FAIL 0건, perf 는 한글 웹폰트 용량(약 434KB)만 FAIL — 앱과 서체를 통일하기 위해 유지(D-30)
+
 ## 2. 개발 환경
 
 | 도구 | 버전 | 비고 |
@@ -150,6 +173,8 @@ node e2e/run.mjs
 | `JWT_SECRET` | ✅ (STEP 3) | Base64 인코딩 256bit 이상 난수. `openssl rand -base64 48` |
 | `JWT_ACCESS_TTL` / `JWT_REFRESH_TTL` | | 기본 30m / 14d |
 | `CORS_ALLOWED_ORIGINS` | | 기본 `http://localhost:5173` |
+| `APP_PUBLIC_URL` | 운영 ✅ | 메일 속 링크의 기준 주소. 기본 `http://localhost:5173` |
+| `MAIL_HOST` / `MAIL_PORT` / `MAIL_USERNAME` / `MAIL_PASSWORD` / `MAIL_FROM` | 운영 ✅ | SMTP (D-31). 개발에서 비우면 메일 대신 **백엔드 로그에 재설정 링크**가 찍힌다. 운영(prod)은 없으면 기동 실패 |
 | `SPRING_PROFILES_ACTIVE` | | `local`(기본) / `prod` |
 | `VITE_API_BASE_URL` | | 프론트 API 주소. 기본 `/api/v1` |
 
@@ -178,5 +203,6 @@ node e2e/run.mjs
 | 6 ✅ | 대시보드·통계 | 대시보드, 월별·카테고리·구성원 통계 / 화면·차트 | 집계 정확성 테스트 |
 | 7 ✅ | 예산·정산 | 월·카테고리 예산, 정산 미리보기·요청·완료·취소, 거래 잠금 / 화면 | 정산 계산·잠금·동시성 테스트 |
 | 8 ✅ | 테스트·배포 (E2E 점검, 로그인 무차별 대입 방어, 배포 가이드 [DEPLOYMENT.md](DEPLOYMENT.md)) | 보안·통합 테스트 보강, 반응형 점검, 배포 문서 | 전체 테스트 통과 |
+| 마무리 ✅ | 소개 랜딩 페이지 (§1.4) | `frontend/public/landing/`, 비로그인 `/` → 랜딩 | taste-skill gate PASS, frontend build/lint 통과 |
 
 각 STEP 완료 시 보고: 구현 기능 / 생성·수정 파일 / DB 변경 / 실행·테스트 결과 / 문제와 해결 / 다음 작업.

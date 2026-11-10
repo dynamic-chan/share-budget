@@ -51,6 +51,7 @@
 | 401 | REFRESH_TOKEN_ROTATED | 다른 탭이 방금 회전시킴 (쿠키 유지, 재시도) |
 | 400 | PASSWORD_MISMATCH | 현재 비밀번호 불일치 (비밀번호 변경·탈퇴) |
 | 400 | SAME_AS_CURRENT_PASSWORD | 새 비밀번호 = 현재 비밀번호 |
+| 400 | PASSWORD_RESET_TOKEN_INVALID | 비밀번호 재설정 링크가 없음·만료(30분)·이미 사용됨 (D-31) |
 | 409 | ADMIN_TRANSFER_REQUIRED | 다른 구성원이 있는 공유 가계부의 유일 ADMIN 탈퇴 (D-13) |
 | 403 | FORBIDDEN | 권한 부족(예: MEMBER가 ADMIN 기능 호출) |
 | 404 | NOT_FOUND / BOOK_NOT_FOUND / TRANSACTION_NOT_FOUND | 없음 **또는 접근 권한 없음** |
@@ -60,7 +61,7 @@
 | 409 | LAST_ADMIN | 마지막 ADMIN 나가기/강등 |
 | 409 | CONCURRENT_MODIFICATION | 낙관적 락 충돌 |
 | 429 | LOGIN_TEMPORARILY_LOCKED | 로그인 실패 반복으로 일시 잠금 (D-29). `Retry-After` 헤더(초), 메시지에 남은 시간 |
-| 429 | TOO_MANY_REQUESTS | IP 별 인증 API 호출 한도 초과 (D-29). `Retry-After` 헤더 |
+| 429 | TOO_MANY_REQUESTS | IP 별 인증 API 호출 한도 초과 (D-29, 재설정 요청·확인 포함 D-31). `Retry-After` 헤더 |
 | 410 | INVITATION_EXPIRED | 초대 만료·회수·사용 횟수 소진·응답 완료·가계부 삭제 |
 | 404 | INVITATION_NOT_FOUND | 없는 코드 또는 남에게 보낸 USER 초대 |
 | 404 | INVITEE_NOT_FOUND | USER 초대 대상 이메일 미가입 |
@@ -80,11 +81,13 @@
 ### 4.2 인증 (F01)
 | 상태 | 메서드 | 경로 | 권한 | 설명 |
 |---|---|---|---|---|
-| ✅ | POST | /auth/signup | 🔓 | 회원가입 + 개인 가계부·ADMIN 구성원·설정 자동 생성 → 201, 로그인 응답과 동일(바로 로그인) |
+| ✅ | POST | /auth/signup | 🔓 | 회원가입 `{email, password, nickname, agreedToTerms}` + 개인 가계부·ADMIN 구성원·설정 자동 생성 → 201, 로그인 응답과 동일(바로 로그인). `agreedToTerms=true` 필수, 동의 버전·시각 저장 (D-32) |
 | ✅ | GET | /auth/email-availability?email= | 🔓 | 이메일 중복 확인 (대소문자 무시) |
 | ✅ | POST | /auth/login | 🔓 | 로그인 → `{accessToken, tokenType, expiresIn, user}` + Refresh 쿠키 |
 | ✅ | POST | /auth/refresh | 🔓(cookie) | 토큰 재발급(회전) |
 | ✅ | POST | /auth/logout | 🔓(cookie) | 현재 기기 Refresh Token 폐기, 쿠키 삭제 (Access 만료 상태에서도 가능) |
+| ✅ | POST | /auth/password-reset/request | 🔓 | `{email}` 재설정 메일 요청 → **가입 여부와 관계없이 200**. 메일은 커밋 후 비동기 발송, 같은 계정 60초 간격·시간당 5회 (D-31) |
+| ✅ | POST | /auth/password-reset/confirm | 🔓 | `{token, newPassword}` → 200 + Refresh 쿠키 삭제. 30분 1회용. 성공 시 남은 링크·모든 기기 로그인 폐기, 로그인 잠금 해제 (D-31) |
 
 ### 4.3 사용자 (F01)
 | 상태 | 메서드 | 경로 | 권한 | 설명 |
@@ -203,9 +206,13 @@
 
 | # | 화면 | 프론트 라우트 | 주요 API |
 |---|---|---|---|
+| 0 | 소개 랜딩 (정적) | `/landing/index.html` — 비로그인으로 `/` 접근 시 이동 | 없음 |
 | 1 | 로그인 | `/login` | POST /auth/login |
-| 2 | 회원가입 | `/signup` | GET /auth/email-availability, POST /auth/signup |
-| 3 | 통합 대시보드 | `/` | GET /dashboard |
+| 2 | 회원가입 | `/signup` (약관 동의 필수) | GET /auth/email-availability, POST /auth/signup |
+| + | 비밀번호 재설정 요청 | `/forgot-password` | POST /auth/password-reset/request |
+| + | 새 비밀번호 정하기 | `/reset-password#token=…` (로그인 여부 무관, 토큰은 `#` 뒤 — Referer·서버 로그에 남지 않음) | POST /auth/password-reset/confirm |
+| + | 이용약관 · 개인정보처리방침 | `/terms`, `/privacy` (로그인 여부 무관) | 없음 |
+| 3 | 통합 대시보드 | `/` (로그인 상태) | GET /dashboard |
 | 4·5 | 개인/공유 가계부 홈 | `/books/:bookId` (월 달력 기본) | GET /books/{id}, /calendar, /summary |
 | 6 | 가계부 선택·전환 | 사이드바/상단 스위처, `/books` | GET /books, POST /books |
 | 7 | 월별 달력 | `/books/:bookId/calendar` | GET /calendar, /transactions?from=&to= |

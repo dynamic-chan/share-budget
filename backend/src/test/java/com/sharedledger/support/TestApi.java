@@ -45,7 +45,7 @@ public class TestApi {
         String email = nickname.toLowerCase().replaceAll("[^a-z0-9]", "") + "-" + UUID.randomUUID().toString().substring(0, 8) + "@example.com";
         MvcResult result = mockMvc.perform(MockMvcRequestBuilders.post("/api/v1/auth/signup")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(json(Map.of("email", email, "password", PASSWORD, "nickname", nickname))))
+                        .content(json(Map.of("email", email, "password", PASSWORD, "nickname", nickname, "agreedToTerms", true))))
                 .andExpect(status().isCreated())
                 .andReturn();
         return new TestUser(longValue(result, "$.data.user.id"), email, nickname,

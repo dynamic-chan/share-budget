@@ -50,6 +50,15 @@ public class LoginAttemptService {
         counter.reset(pairKey(email, ip));
     }
 
+    /**
+     * 비밀번호 재설정 성공: 계정 전체 잠금과 재설정한 IP 의 잠금을 푼다.
+     * 다른 IP 의 (계정, IP) 잠금은 그대로 둔다 — 대입하던 쪽이 새 비밀번호로 곧바로 다시 시도하지 못하게.
+     */
+    public void clearAfterPasswordReset(String email, String ip) {
+        counter.reset(accountKey(email));
+        counter.reset(pairKey(email, ip));
+    }
+
     private static String pairKey(String email, String ip) {
         return "login:pair:" + email + "|" + ip;
     }

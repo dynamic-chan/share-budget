@@ -27,8 +27,13 @@ export const router = createBrowserRouter([
         children: [
           { path: '/login', element: <LoginPage /> },
           { path: '/signup', element: <SignupPage /> },
+          { path: '/forgot-password', lazy: page(() => import('@/pages/auth/ForgotPasswordPage'), (m) => m.ForgotPasswordPage) },
         ],
       },
+      // 로그인 여부와 관계없이 열리는 화면: 비밀번호 재설정 링크(D-31), 약관·처리방침(D-32)
+      { path: '/reset-password', lazy: page(() => import('@/pages/auth/ResetPasswordPage'), (m) => m.ResetPasswordPage) },
+      { path: '/terms', lazy: page(() => import('@/pages/legal/LegalPages'), (m) => m.TermsPage) },
+      { path: '/privacy', lazy: page(() => import('@/pages/legal/LegalPages'), (m) => m.PrivacyPage) },
       {
         element: <RequireAuth />,
         children: [

@@ -23,6 +23,7 @@ app:
       signup-per-ten-minutes: 100000
       email-check-per-minute: 100000
       refresh-per-minute: 100000
+      password-reset-per-ten-minutes: 100000
 
 logging:
   level:

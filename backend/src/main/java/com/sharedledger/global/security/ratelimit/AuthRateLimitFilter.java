@@ -39,7 +39,10 @@ public class AuthRateLimitFilter extends OncePerRequestFilter {
                 "POST /api/v1/auth/login", new Rule("login", limit.loginPerMinute(), Duration.ofMinutes(1)),
                 "POST /api/v1/auth/signup", new Rule("signup", limit.signupPerTenMinutes(), Duration.ofMinutes(10)),
                 "GET /api/v1/auth/email-availability", new Rule("email-check", limit.emailCheckPerMinute(), Duration.ofMinutes(1)),
-                "POST /api/v1/auth/refresh", new Rule("refresh", limit.refreshPerMinute(), Duration.ofMinutes(1)));
+                "POST /api/v1/auth/refresh", new Rule("refresh", limit.refreshPerMinute(), Duration.ofMinutes(1)),
+                // 재설정 요청(메일 발송)과 재설정 확인(토큰 대입)은 각각 센다 (D-31)
+                "POST /api/v1/auth/password-reset/request", new Rule("reset-request", limit.passwordResetPerTenMinutes(), Duration.ofMinutes(10)),
+                "POST /api/v1/auth/password-reset/confirm", new Rule("reset-confirm", limit.passwordResetPerTenMinutes(), Duration.ofMinutes(10)));
     }
 
     @Override

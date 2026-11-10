@@ -80,6 +80,11 @@ export function LoginPage() {
           onChange={(e) => update('password')(e.target.value)}
           error={errors.password}
         />
+        <div className="-mt-1 text-right">
+          <Link to="/forgot-password" className="text-sm text-ink-muted underline-offset-4 hover:text-ink hover:underline">
+            비밀번호를 잊으셨나요?
+          </Link>
+        </div>
 
         <Button type="submit" size="lg" fullWidth disabled={login.isPending} className="mt-2">
           {login.isPending ? '로그인 중…' : '로그인'}

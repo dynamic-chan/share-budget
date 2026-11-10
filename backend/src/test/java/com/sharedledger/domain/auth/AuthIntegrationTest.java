@@ -397,7 +397,7 @@ class AuthIntegrationTest {
 
     private ResultActions signup(String email, String password, String nickname) throws Exception {
         return mockMvc.perform(post("/api/v1/auth/signup").contentType(MediaType.APPLICATION_JSON)
-                .content(json(Map.of("email", email, "password", password, "nickname", nickname))));
+                .content(json(Map.of("email", email, "password", password, "nickname", nickname, "agreedToTerms", true))));
     }
 
     private ResultActions login(String email, String password) throws Exception {

@@ -20,6 +20,7 @@ import com.sharedledger.domain.book.entity.Book;
 import com.sharedledger.domain.book.entity.BookMember;
 import com.sharedledger.domain.book.repository.BookMemberRepository;
 import com.sharedledger.domain.book.repository.BookRepository;
+import com.sharedledger.domain.user.entity.LegalTerms;
 import com.sharedledger.domain.user.entity.User;
 import com.sharedledger.domain.user.entity.UserSetting;
 import com.sharedledger.domain.user.repository.UserRepository;
@@ -77,6 +78,7 @@ public class AuthService {
         }
 
         User user = User.create(email, passwordEncoder.encode(request.password()), request.nickname().trim());
+        user.agreeToTerms(LegalTerms.CURRENT_VERSION, clock.instant());
         try {
             userRepository.saveAndFlush(user);
         } catch (DataIntegrityViolationException e) {

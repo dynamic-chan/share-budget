@@ -5,6 +5,47 @@
 > 검증 범위: 아래 §6 의 운영 프로필 동작은 실제 운영 jar 를 `prod` 프로필로 실행해 확인했다(2026-11-10).
 > Nginx·systemd 설정은 표준 구성 예시이며 이 저장소에서 실제 서버에 적용해 보지는 않았다 — 첫 배포 때 §5 점검표로 확인한다.
 
+## 0. 시범 운영 구성 (2026-11-10 결정): Oracle Cloud 무료 VM + DuckDNS + Gmail
+
+지인과 함께 써 보는 단계의 무료 구성. 아래 순서대로 준비한 뒤 §4~§5 의 빌드·배포 절차를 그대로 따른다.
+
+| 구성 요소 | 선택 | 비용 |
+|---|---|---|
+| 서버 | Oracle Cloud Always Free — Ampere A1(ARM) VM, Ubuntu 24.04 | 무료 |
+| 도메인 | DuckDNS 하위 도메인 (`이름.duckdns.org`) | 무료 |
+| HTTPS | Let's Encrypt (certbot, 90일마다 자동 갱신) | 무료 |
+| DB | Supabase 운영 프로젝트 — 서울 리전 (§3) | 무료 플랜 가능(7일 미사용 시 일시정지·백업 없음) |
+| 메일 | Gmail SMTP + 앱 비밀번호 (하루 약 500통) | 무료 |
+
+### 0.1 Oracle Cloud VM
+1. 가입 시 고르는 **홈 리전은 나중에 바꿀 수 없다** — 서울(ap-seoul-1) 또는 춘천(ap-chuncheon-1)
+2. Compute → Instance 생성: 이미지 **Ubuntu 24.04**, 모양 **VM.Standard.A1.Flex** (1~2 OCPU, 6~12GB 로 충분). "Out of capacity" 가 나오면 다른 가용 도메인이나 시간대에 다시 시도
+3. 공인 IP 는 **예약(Reserved) IP** 로 붙인다 — 인스턴스를 다시 만들어도 DuckDNS 주소가 그대로 유지된다
+4. 네트워크: VCN → Security List 에 TCP 80, 443 인바운드 허용 (22 는 기본 허용)
+5. **OS 방화벽도 열어야 한다** — Oracle 의 Ubuntu 이미지는 iptables 로 22 외 포트를 막아 둔다:
+   ```bash
+   sudo iptables -I INPUT 6 -m state --state NEW -p tcp --dport 80 -j ACCEPT
+   sudo iptables -I INPUT 6 -m state --state NEW -p tcp --dport 443 -j ACCEPT
+   sudo netfilter-persistent save
+   ```
+6. Java 21 (ARM 용 패키지가 apt 에 있다): `sudo apt install -y openjdk-21-jre-headless nginx certbot python3-certbot-nginx`
+
+### 0.2 DuckDNS 도메인
+1. https://www.duckdns.org 에 로그인 → 하위 도메인 생성(예: `shared-ledger`) → current ip 에 VM 의 예약 IP 입력
+2. `nslookup shared-ledger.duckdns.org` 로 IP 확인 후 §5.3 의 `certbot --nginx -d shared-ledger.duckdns.org`
+3. 이후 §5.4 점검표의 `ledger.example.com` 은 이 주소로 읽는다. `deploy/nginx.conf` 의 `server_name`, `backend.env` 의 `CORS_ALLOWED_ORIGINS`·`APP_PUBLIC_URL` 도 같은 주소로
+
+### 0.3 Gmail 메일
+1. 보내는 용도의 Gmail 계정에서 2단계 인증을 켠다
+2. https://myaccount.google.com/apppasswords 에서 앱 비밀번호(16자리)를 만든다
+3. `backend.env` 에 `MAIL_HOST=smtp.gmail.com`, `MAIL_USERNAME`, `MAIL_PASSWORD` 입력 (`deploy/backend.env.example`)
+4. 배포 후 비밀번호 재설정을 한 번 요청해 메일이 오는지, 스팸함에 들어가지 않는지 확인
+
+### 0.4 공개 전에 채울 것
+- [ ] `frontend/src/pages/legal/legalContent.ts` 의 `OPERATOR`(개인정보 보호책임자 이름·문의 이메일) — 비어 있으면 처리방침에 예시 값이 보인다
+- [ ] 같은 파일 §5 의 저장 위치를 실제 리전으로 (Supabase·Oracle 리전)
+- [ ] 랜딩 `<link rel="canonical">`·`og:url` (D-30)
+
 ## 1. 운영 구성 (권장)
 
 ```
@@ -111,6 +152,9 @@ sudo nginx -t && sudo systemctl reload nginx
 | 백엔드 외부 노출 없음 | 외부에서 `http://<서버IP>:8080` | 접속 불가 |
 | 로그인 유지 | 로그인 → 새로고침 | 로그인 유지 (Refresh 쿠키 동작) |
 | SPA 경로 | `https://…/books/1/calendar` 직접 접속 | 화면 표시 (404 아님) |
+| 소개 랜딩 | 로그아웃 상태로 `https://ledger.example.com/` | `/landing/index.html` 로 이동 (정적 파일, `frontend/dist/landing/`) |
+| 비밀번호 재설정 메일 | 로그인 화면 → 비밀번호를 잊으셨나요? → 내 이메일 | 메일 도착, 링크가 `https://…/reset-password#token=` 로 열림 |
+| 약관 화면 | `https://…/terms`, `/privacy` | 운영자·연락처가 실제 값 |
 
 E2E 점검(`node e2e/run.mjs`)은 테스트 계정을 만들므로 **운영에 돌리지 않는다.** 스테이징이 있다면 `E2E_BASE_URL=https://staging… node e2e/run.mjs`.
 
@@ -120,7 +164,7 @@ E2E 점검(`node e2e/run.mjs`)은 테스트 계정을 만들므로 **운영에 �
 
 | 항목 | 결과 |
 |---|---|
-| 필수 비밀값 누락 | `JWT_SECRET` 이 없으면 "JWT_SECRET 환경변수가 설정되지 않았습니다"로 **기동 실패** (잘못된 값으로 뜨지 않음) |
+| 필수 비밀값 누락 | `JWT_SECRET` 이 없으면 "JWT_SECRET 환경변수가 설정되지 않았습니다"로 **기동 실패** (잘못된 값으로 뜨지 않음). `MAIL_HOST` 가 없어도 기동 실패 (재설정 링크가 로그에 남지 않게, D-31) |
 | Flyway | 기존 스키마면 "Schema ledger is up to date", 새 DB 면 V1~ 적용 |
 | Swagger / OpenAPI | `/swagger-ui.html`, `/v3/api-docs` 404 |
 | 헬스체크 | `/actuator/health` → `{"status":"UP"}` (상세 정보 비노출) |
@@ -175,3 +219,4 @@ Supabase Pro 플랜은 일일 자동 백업을 제공한다 (대시보드 → Da
 - CI/CD 파이프라인 (빌드·테스트·배포 자동화)
 - Content-Security-Policy 헤더 — `index.html` 의 테마 인라인 스크립트 해시와 외부 폰트(Google Fonts, jsDelivr) 허용 목록을 함께 정해야 한다
 - 영수증 첨부용 Supabase Storage (D-14, MVP 이후)
+- 랜딩 페이지 `<link rel="canonical">` 와 `og:url` — 운영 도메인 확정 후 `frontend/public/landing/index.html` 에 추가 (D-30)

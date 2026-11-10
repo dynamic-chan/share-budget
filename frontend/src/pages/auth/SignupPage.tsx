@@ -11,13 +11,16 @@ import { TextField } from '@/components/ui/TextField'
 import { compactErrors, PASSWORD_HINT, validateEmail, validateNickname, validatePassword } from '@/lib/validation'
 
 type Field = 'email' | 'nickname' | 'password' | 'passwordConfirm'
+/** 입력칸 + 약관 동의 체크 */
+type ErrorField = Field | 'agreedToTerms'
 type EmailCheck = 'idle' | 'checking' | 'available' | 'taken'
 
 export function SignupPage() {
   const [params] = useSearchParams()
   const [form, setForm] = useState<Record<Field, string>>({ email: '', nickname: '', password: '', passwordConfirm: '' })
-  const [errors, setErrors] = useState<Partial<Record<Field, string>>>({})
+  const [errors, setErrors] = useState<Partial<Record<ErrorField, string>>>({})
   const [emailCheck, setEmailCheck] = useState<EmailCheck>('idle')
+  const [agreed, setAgreed] = useState(false)
 
   // 가입하면 바로 로그인 상태가 되고 GuestOnly 가 홈(또는 redirect)으로 이동시킨다
   const signup = useMutation({
@@ -60,10 +63,11 @@ export function SignupPage() {
       nickname: validateNickname(form.nickname),
       password: validatePassword(form.password),
       passwordConfirm: form.password !== form.passwordConfirm ? '비밀번호가 일치하지 않습니다.' : undefined,
+      agreedToTerms: agreed ? undefined : '이용약관과 개인정보 수집·이용에 동의해 주세요.',
     })
     setErrors(next)
     if (Object.keys(next).length === 0) {
-      signup.mutate({ email: form.email.trim(), nickname: form.nickname.trim(), password: form.password })
+      signup.mutate({ email: form.email.trim(), nickname: form.nickname.trim(), password: form.password, agreedToTerms: true })
     }
   }
 
@@ -130,6 +134,31 @@ export function SignupPage() {
           onChange={(e) => update('passwordConfirm')(e.target.value)}
           error={errors.passwordConfirm}
         />
+
+        <div>
+          <label className="flex cursor-pointer items-start gap-2.5 text-sm leading-relaxed">
+            <input
+              type="checkbox"
+              checked={agreed}
+              onChange={(e) => {
+                setAgreed(e.target.checked)
+                setErrors((prev) => ({ ...prev, agreedToTerms: undefined }))
+              }}
+              aria-invalid={errors.agreedToTerms ? true : undefined}
+              aria-describedby={errors.agreedToTerms ? 'agree-error' : undefined}
+              className="mt-0.5 size-4 shrink-0 accent-accent-strong"
+            />
+            <span>
+              <a href="/terms" target="_blank" rel="noopener" className="font-medium text-accent-strong underline underline-offset-4">이용약관</a>
+              과{' '}
+              <a href="/privacy" target="_blank" rel="noopener" className="font-medium text-accent-strong underline underline-offset-4">개인정보 수집·이용</a>
+              에 동의합니다 (필수)
+            </span>
+          </label>
+          {errors.agreedToTerms && (
+            <p id="agree-error" className="mt-1.5 text-sm text-expense">{errors.agreedToTerms}</p>
+          )}
+        </div>
 
         <Button type="submit" size="lg" fullWidth disabled={signup.isPending} className="mt-2">
           {signup.isPending ? '가입하는 중…' : '가입하기'}
