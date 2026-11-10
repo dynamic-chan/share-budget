@@ -1,0 +1,140 @@
+import { useMutation } from '@tanstack/react-query'
+import { useState, type FormEvent } from 'react'
+import { Link, useSearchParams } from 'react-router'
+import { authApi } from '@/api/auth'
+import { toApiError } from '@/api/client'
+import { applySession } from '@/api/session'
+import { AuthLayout } from '@/components/layout/AuthLayout'
+import { Button } from '@/components/ui/Button'
+import { FormAlert } from '@/components/ui/FormAlert'
+import { TextField } from '@/components/ui/TextField'
+import { compactErrors, PASSWORD_HINT, validateEmail, validateNickname, validatePassword } from '@/lib/validation'
+
+type Field = 'email' | 'nickname' | 'password' | 'passwordConfirm'
+type EmailCheck = 'idle' | 'checking' | 'available' | 'taken'
+
+export function SignupPage() {
+  const [params] = useSearchParams()
+  const [form, setForm] = useState<Record<Field, string>>({ email: '', nickname: '', password: '', passwordConfirm: '' })
+  const [errors, setErrors] = useState<Partial<Record<Field, string>>>({})
+  const [emailCheck, setEmailCheck] = useState<EmailCheck>('idle')
+
+  // 가입하면 바로 로그인 상태가 되고 GuestOnly 가 홈(또는 redirect)으로 이동시킨다
+  const signup = useMutation({
+    mutationFn: authApi.signup,
+    onSuccess: applySession,
+    onError: (e) => {
+      const error = toApiError(e)
+      if (error.code === 'DUPLICATE_EMAIL') {
+        setEmailCheck('taken')
+        setErrors((prev) => ({ ...prev, email: error.message }))
+      } else {
+        setErrors(error.fieldErrorMap)
+      }
+    },
+  })
+
+  const update = (field: Field) => (value: string) => {
+    setForm((f) => ({ ...f, [field]: value }))
+    setErrors((e) => ({ ...e, [field]: undefined }))
+    if (field === 'email') setEmailCheck('idle')
+  }
+
+  /** 입력을 마치면 이메일 중복을 미리 확인한다 (최종 판단은 가입 요청 시 서버) */
+  const checkEmail = async () => {
+    if (validateEmail(form.email)) return
+    setEmailCheck('checking')
+    try {
+      const { available } = await authApi.emailAvailability(form.email.trim())
+      setEmailCheck(available ? 'available' : 'taken')
+      if (!available) setErrors((e) => ({ ...e, email: '이미 가입된 이메일입니다.' }))
+    } catch {
+      setEmailCheck('idle')
+    }
+  }
+
+  const onSubmit = (event: FormEvent) => {
+    event.preventDefault()
+    const next = compactErrors({
+      email: validateEmail(form.email) ?? (emailCheck === 'taken' ? '이미 가입된 이메일입니다.' : undefined),
+      nickname: validateNickname(form.nickname),
+      password: validatePassword(form.password),
+      passwordConfirm: form.password !== form.passwordConfirm ? '비밀번호가 일치하지 않습니다.' : undefined,
+    })
+    setErrors(next)
+    if (Object.keys(next).length === 0) {
+      signup.mutate({ email: form.email.trim(), nickname: form.nickname.trim(), password: form.password })
+    }
+  }
+
+  const serverError =
+    signup.isError && toApiError(signup.error).code !== 'DUPLICATE_EMAIL' && toApiError(signup.error).fieldErrors.length === 0
+      ? toApiError(signup.error).message
+      : null
+  const loginHref = params.get('redirect') ? `/login?redirect=${encodeURIComponent(params.get('redirect')!)}` : '/login'
+
+  return (
+    <AuthLayout
+      title="회원가입"
+      description="가입하면 나만 보는 개인 가계부가 바로 만들어져요."
+      footer={
+        <>
+          이미 계정이 있나요?{' '}
+          <Link to={loginHref} className="font-semibold text-accent-strong underline-offset-4 hover:underline">
+            로그인
+          </Link>
+        </>
+      }
+    >
+      <form noValidate onSubmit={onSubmit} className="space-y-4">
+        {serverError && <FormAlert>{serverError}</FormAlert>}
+
+        <TextField
+          label="이메일"
+          type="email"
+          inputMode="email"
+          autoComplete="email"
+          autoFocus
+          value={form.email}
+          onChange={(e) => update('email')(e.target.value)}
+          onBlur={() => void checkEmail()}
+          error={errors.email}
+          hint={emailCheck === 'checking' ? '확인 중…' : emailCheck === 'available' ? '사용할 수 있는 이메일입니다.' : undefined}
+          hintTone={emailCheck === 'available' ? 'success' : 'muted'}
+        />
+        <TextField
+          label="닉네임"
+          autoComplete="nickname"
+          maxLength={30}
+          value={form.nickname}
+          onChange={(e) => update('nickname')(e.target.value)}
+          error={errors.nickname}
+          hint="공유 가계부에서 다른 구성원에게 보이는 이름이에요."
+        />
+        <TextField
+          label="비밀번호"
+          type="password"
+          autoComplete="new-password"
+          maxLength={64}
+          value={form.password}
+          onChange={(e) => update('password')(e.target.value)}
+          error={errors.password}
+          hint={PASSWORD_HINT}
+        />
+        <TextField
+          label="비밀번호 확인"
+          type="password"
+          autoComplete="new-password"
+          maxLength={64}
+          value={form.passwordConfirm}
+          onChange={(e) => update('passwordConfirm')(e.target.value)}
+          error={errors.passwordConfirm}
+        />
+
+        <Button type="submit" size="lg" fullWidth disabled={signup.isPending} className="mt-2">
+          {signup.isPending ? '가입하는 중…' : '가입하기'}
+        </Button>
+      </form>
+    </AuthLayout>
+  )
+}

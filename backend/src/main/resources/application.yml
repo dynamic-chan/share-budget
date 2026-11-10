@@ -1,0 +1,111 @@
+# 공통 설정. 비밀값은 환경변수로만 주입한다 (local 프로필은 루트 .env 를 자동으로 읽음).
+spring:
+  application:
+    name: shared-ledger
+  profiles:
+    default: local
+
+  datasource:
+    url: ${DB_URL}
+    username: ${DB_USERNAME}
+    password: ${DB_PASSWORD}
+    hikari:
+      # 네이티브 SQL 의 기본 스키마(search_path). JPA 는 hibernate.default_schema 로 지정
+      schema: ledger
+      # Supabase Session pooler 의 동시 연결 수 제한을 고려해 작게 유지
+      maximum-pool-size: ${DB_POOL_SIZE:5}
+      minimum-idle: 1
+      connection-timeout: 10000
+      idle-timeout: 300000
+      max-lifetime: 1500000
+
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate          # 스키마는 Flyway 만 변경한다
+    properties:
+      hibernate:
+        default_schema: ledger
+        jdbc:
+          time_zone: UTC
+          batch_size: 50
+        order_inserts: true
+        order_updates: true
+        # 지연 로딩 연관(부담 내역 등)을 IN 절로 묶어 N+1 을 줄인다
+        default_batch_fetch_size: 100
+
+  flyway:
+    enabled: true
+    schemas: ledger
+    default-schema: ledger
+    create-schemas: true
+    locations: classpath:db/migration
+    validate-on-migrate: true
+    clean-disabled: true
+
+  jackson:
+    time-zone: UTC
+    default-property-inclusion: always
+
+  mvc:
+    problemdetails:
+      enabled: false
+
+server:
+  port: ${SERVER_PORT:8080}
+  shutdown: graceful
+  error:
+    include-stacktrace: never
+    include-message: never
+    whitelabel:
+      enabled: false
+
+app:
+  cors:
+    allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:5173}
+  jwt:
+    # Base64 로 인코딩된 256bit 이상 난수. 없으면 기동 실패 (하드코딩 금지)
+    secret: ${JWT_SECRET}
+    issuer: shared-ledger
+    access-ttl: ${JWT_ACCESS_TTL:30m}
+    refresh-ttl: ${JWT_REFRESH_TTL:14d}
+    # 회전된 Refresh Token 이 이 시간 안에 다시 오면 동시 요청(여러 탭)으로 보고 탈취 처리하지 않는다
+    refresh-reuse-grace: 30s
+  # 로그인 무차별 대입 방어 (D-29) — 서버 메모리 기준, 여러 대로 늘리면 Redis 로 이전
+  security:
+    login-lock:
+      max-failures-per-ip: 5        # 같은 IP 에서 한 계정에 연속 실패 허용 횟수
+      max-failures-per-account: 20  # 모든 IP 합산 (분산 대입 대비)
+      window: 15m
+      lock-duration: 15m
+    rate-limit:
+      enabled: true
+      login-per-minute: 20
+      signup-per-ten-minutes: 20
+      email-check-per-minute: 30
+      refresh-per-minute: 60
+  auth:
+    refresh-cookie:
+      name: sl_refresh
+      path: /api/v1/auth
+      same-site: Strict
+      # localhost 는 브라우저가 보안 컨텍스트로 취급하므로 개발 중에도 true 로 동작한다
+      secure: ${COOKIE_SECURE:true}
+
+springdoc:
+  api-docs:
+    path: /v3/api-docs
+  swagger-ui:
+    path: /swagger-ui.html
+    operations-sorter: method
+    tags-sorter: alpha
+  default-produces-media-type: application/json
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      show-details: never

@@ -1,0 +1,28 @@
+# 선택 사항: Docker 를 사용할 수 있는 환경에서 Supabase 대신 로컬 PostgreSQL 을 띄울 때 사용한다.
+# 기본 개발 DB 는 Supabase (docs/DEVELOPMENT.md 2.1). 현재 개발 PC 에서는 사용하지 않는다.
+#
+#   docker compose --env-file .env up -d
+#   .env 의 DB_URL 을 jdbc:postgresql://localhost:5432/${POSTGRES_DB} 로, DB_USERNAME/DB_PASSWORD 를 아래 계정으로 바꾼다.
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    container_name: shared-ledger-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-shared_ledger}
+      POSTGRES_USER: ${POSTGRES_USER:-ledger}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD 를 .env 에 설정하세요}
+      TZ: UTC
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  postgres-data:

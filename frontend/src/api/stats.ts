@@ -1,0 +1,95 @@
+import { request } from './client'
+import type { TransactionType, Visibility } from './transactions'
+
+export interface Totals {
+  income: number
+  expense: number
+  net: number
+}
+
+export interface MonthlyStats {
+  month: string
+  current: Totals
+  previous: Totals
+  incomeDiff: number
+  expenseDiff: number
+  /** 전월이 0 이면 null */
+  incomeRate: number | null
+  expenseRate: number | null
+}
+
+export interface CategoryStat {
+  categoryId: number | null
+  name: string
+  color: string | null
+  amount: number
+  ratio: number
+  count: number
+}
+
+export interface CategoryStats {
+  month: string
+  type: TransactionType
+  total: number
+  categories: CategoryStat[]
+}
+
+export interface MemberStat {
+  userId: number
+  nickname: string
+  paid: number
+  burden: number
+  balance: number
+}
+
+export interface YearlyStats {
+  year: number
+  months: { month: number; income: number; expense: number }[]
+  total: Totals
+}
+
+export interface Dashboard {
+  month: string
+  personal: {
+    bookId: number
+    name: string
+    income: number
+    expense: number
+    net: number
+    topCategories: CategoryStat[]
+  } | null
+  sharedBooks: {
+    bookId: number
+    name: string
+    color: string | null
+    memberCount: number
+    income: number
+    expense: number
+    net: number
+    myPaid: number
+    myBurden: number
+  }[]
+  recentTransactions: {
+    id: number
+    bookId: number
+    bookName: string
+    type: TransactionType
+    visibility: Visibility
+    title: string
+    amount: number
+    transactionDate: string
+    categoryName: string | null
+  }[]
+}
+
+const base = (bookId: number) => `/books/${bookId}/stats`
+
+export const statsApi = {
+  monthly: (bookId: number, month: string) => request<MonthlyStats>({ method: 'GET', url: `${base(bookId)}/monthly`, params: { month } }),
+  categories: (bookId: number, month: string, type: TransactionType) =>
+    request<CategoryStats>({ method: 'GET', url: `${base(bookId)}/categories`, params: { month, type } }),
+  members: (bookId: number, month: string) =>
+    request<{ month: string; members: MemberStat[] }>({ method: 'GET', url: `${base(bookId)}/members`, params: { month } }),
+  yearly: (bookId: number, year: number) => request<YearlyStats>({ method: 'GET', url: `${base(bookId)}/yearly`, params: { year } }),
+  dashboard: (month: string) => request<Dashboard>({ method: 'GET', url: '/dashboard', params: { month } }),
+}

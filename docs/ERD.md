@@ -1,0 +1,223 @@
+# ERD
+
+PostgreSQL 17 · 스키마 `ledger`. 컬럼 상세·인덱스는 [DATABASE.md](DATABASE.md) 참고.
+공통 컬럼(`created_at`, `updated_at`, `deleted_at`)은 다이어그램에서 생략한다.
+
+## 1. 핵심 도메인 (MVP)
+
+```mermaid
+erDiagram
+    users ||--o{ books : "owns (owner_id)"
+    users ||--o{ book_members : "joins"
+    books ||--o{ book_members : "has"
+    books ||--o{ book_invitations : "issues"
+    users ||--o{ book_invitations : "invites / invited"
+
+    books ||--o{ transactions : "records"
+    users ||--o{ transactions : "author_id"
+    users ||--o{ transactions : "payer_id"
+    categories |o--o{ transactions : "classifies"
+    payment_methods |o--o{ transactions : "paid by"
+    transactions ||--o{ transaction_shares : "split into"
+    users ||--o{ transaction_shares : "bears"
+
+    books |o--o{ categories : "custom (NULL=system)"
+    books |o--o{ payment_methods : "custom (NULL=system)"
+    books ||--o{ budgets : "plans"
+    categories |o--o{ budgets : "per category (NULL=total)"
+
+    books ||--o{ settlements : "settles"
+    settlements |o--o{ settlements : "previous_settlement_id"
+    settlements ||--o{ settlement_members : "balances"
+    settlements ||--o{ settlement_items : "transfers"
+    settlements ||--o{ settlement_transactions : "snapshot"
+    settlements |o--o{ transactions : "locks (settlement_id)"
+
+    users {
+        bigint id PK
+        varchar email UK "partial: deleted_at IS NULL"
+        varchar password_hash
+        varchar nickname
+        varchar role "USER|SYSTEM_ADMIN"
+        varchar status "ACTIVE|WITHDRAWN"
+    }
+    books {
+        bigint id PK
+        varchar type "PERSONAL|SHARED"
+        varchar name
+        bigint owner_id FK
+        varchar currency
+        varchar color
+    }
+    book_members {
+        bigint id PK
+        bigint book_id FK "UK(book_id,user_id)"
+        bigint user_id FK
+        varchar role "ADMIN|MEMBER"
+        varchar status "ACTIVE|LEFT|REMOVED"
+        bigint invitation_id FK
+    }
+    book_invitations {
+        bigint id PK
+        bigint book_id FK
+        bigint inviter_id FK
+        varchar invite_type "CODE|USER"
+        varchar code UK
+        bigint invitee_user_id FK
+        varchar status
+        timestamptz expires_at
+    }
+    transactions {
+        bigint id PK
+        bigint book_id FK
+        varchar type "INCOME|EXPENSE"
+        varchar visibility "PRIVATE|BOOK"
+        varchar title
+        numeric amount "15,2"
+        date transaction_date
+        bigint category_id FK
+        bigint payment_method_id FK
+        bigint payer_id FK
+        bigint author_id FK
+        varchar share_type "EQUAL|RATIO|AMOUNT"
+        bigint settlement_id FK "lock"
+        bigint version
+    }
+    transaction_shares {
+        bigint id PK
+        bigint transaction_id FK "UK(tx,user)"
+        bigint user_id FK
+        numeric share_ratio "7,4"
+        numeric share_amount "15,2"
+    }
+    categories {
+        bigint id PK
+        bigint book_id FK "NULL=system"
+        varchar type
+        varchar name
+    }
+    payment_methods {
+        bigint id PK
+        bigint book_id FK "NULL=system"
+        varchar kind
+        varchar name
+    }
+    budgets {
+        bigint id PK
+        bigint book_id FK
+        date budget_month
+        bigint category_id FK "NULL=total"
+        numeric amount
+    }
+    settlements {
+        bigint id PK
+        bigint book_id FK
+        bigint requester_id FK
+        date period_start
+        date period_end
+        varchar status "REQUESTED|COMPLETED|CANCELED"
+        numeric total_amount
+        bigint previous_settlement_id FK
+    }
+    settlement_members {
+        bigint id PK
+        bigint settlement_id FK
+        bigint user_id FK
+        numeric paid_amount
+        numeric burden_amount
+        numeric balance
+    }
+    settlement_items {
+        bigint id PK
+        bigint settlement_id FK
+        bigint from_user_id FK
+        bigint to_user_id FK
+        numeric amount
+    }
+    settlement_transactions {
+        bigint id PK
+        bigint settlement_id FK
+        bigint transaction_id FK
+        varchar title
+        numeric amount
+        bigint payer_id FK
+        jsonb shares
+    }
+```
+
+## 2. 인증·지원·확장
+
+```mermaid
+erDiagram
+    users ||--o{ refresh_tokens : "issues"
+    users ||--|| user_settings : "has"
+    books |o--o{ user_settings : "default_book_id"
+    users ||--o{ audit_logs : "actor"
+    books |o--o{ audit_logs : "scope"
+    users ||--o{ notifications : "receives"
+    transactions ||--o{ attachments : "receipt"
+    books ||--o{ recurring_transactions : "schedules"
+    recurring_transactions |o--o{ transactions : "generates"
+
+    refresh_tokens {
+        bigint id PK
+        bigint user_id FK
+        varchar token_hash UK "SHA-256"
+        uuid family_id
+        timestamptz expires_at
+        timestamptz revoked_at
+    }
+    user_settings {
+        bigint user_id PK
+        bigint default_book_id FK
+        varchar theme
+    }
+    audit_logs {
+        bigint id PK
+        bigint actor_id FK
+        bigint book_id FK
+        varchar action
+        varchar target_type
+        bigint target_id
+        jsonb detail
+    }
+    notifications {
+        bigint id PK
+        bigint user_id FK
+        varchar type
+        timestamptz read_at
+    }
+    attachments {
+        bigint id PK
+        bigint transaction_id FK
+        varchar storage_key
+    }
+    recurring_transactions {
+        bigint id PK
+        bigint book_id FK
+        varchar frequency
+        date next_run_date
+    }
+```
+
+## 3. 핵심 흐름
+
+### 거래 가시성
+```
+요청자 → [book_members: ACTIVE 구성원?] ─아니오→ 404
+                    │예
+                    ▼
+     transactions WHERE book_id=? AND deleted_at IS NULL
+                    AND (visibility='BOOK' OR author_id=요청자)
+```
+
+### 정산 생성
+```
+기간 내 (book_id, EXPENSE, visibility=BOOK, settlement_id IS NULL, deleted_at IS NULL) 거래 FOR UPDATE
+  → 구성원별 paid(Σamount by payer) / burden(Σshare_amount by user)
+  → balance = paid − burden  (Σbalance = 0 검증)
+  → 탐욕적 상계로 settlement_items 생성
+  → settlement_transactions 스냅샷 저장
+  → transactions.settlement_id = 신규 정산 id   ← 모두 하나의 DB 트랜잭션
+정산 취소 → status=CANCELED, transactions.settlement_id = NULL (스냅샷·항목은 보존)
+```

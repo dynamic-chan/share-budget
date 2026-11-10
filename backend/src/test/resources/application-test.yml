@@ -1,0 +1,31 @@
+# 테스트: 외부 DB/.env 를 사용하지 않는다. DataSource 는 Zonky embedded PostgreSQL 로 대체된다.
+spring:
+  datasource:
+    url: jdbc:postgresql://replaced-by-embedded-postgres/test
+    username: test
+    password: test
+
+app:
+  cors:
+    allowed-origins: http://localhost:5173
+  jwt:
+    # 테스트 전용 값 (운영·개발에서는 JWT_SECRET 환경변수 사용)
+    secret: c2hhcmVkLWxlZGdlci10ZXN0LW9ubHktand0LXNlY3JldC1rZXktMDEyMzQ1Njc4OQ==
+    access-ttl: 30m
+    refresh-ttl: 14d
+  auth:
+    refresh-cookie:
+      secure: true
+  # MockMvc 요청은 모두 같은 IP(127.0.0.1)라 IP 제한은 크게 둔다. 제한 동작 자체는 전용 테스트에서 검증
+  security:
+    rate-limit:
+      login-per-minute: 100000
+      signup-per-ten-minutes: 100000
+      email-check-per-minute: 100000
+      refresh-per-minute: 100000
+
+logging:
+  level:
+    com.sharedledger: INFO
+    org.flywaydb: WARN
+    io.zonky: WARN

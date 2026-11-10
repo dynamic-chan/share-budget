@@ -1,0 +1,135 @@
+package com.sharedledger.domain.transaction.dto;
+
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.YearMonth;
+import java.util.List;
+
+import com.sharedledger.domain.category.entity.Category;
+import com.sharedledger.domain.paymentmethod.entity.PaymentMethod;
+import com.sharedledger.domain.paymentmethod.entity.PaymentMethodKind;
+import com.sharedledger.domain.transaction.entity.ShareType;
+import com.sharedledger.domain.transaction.entity.Transaction;
+import com.sharedledger.domain.transaction.entity.TransactionShare;
+import com.sharedledger.domain.transaction.entity.TransactionType;
+import com.sharedledger.domain.transaction.entity.Visibility;
+import com.sharedledger.domain.user.entity.User;
+
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.DecimalMin;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
+
+/** 거래 요청·응답 DTO 모음 */
+public final class TransactionDtos {
+
+    private TransactionDtos() {
+    }
+
+    // ------------------------------------------------------------------ 요청
+
+    /**
+     * 거래 등록·수정.
+     * <ul>
+     *   <li>visibility 생략 시 BOOK. 개인 가계부는 항상 PRIVATE 로 저장된다 (D-02)</li>
+     *   <li>payerId 생략 시 작성자. PRIVATE 이면 무시하고 작성자로 고정 (D-03)</li>
+     *   <li>지출의 shares 생략 시 활성 구성원 전원 1/N. 수입은 shareType·shares 무시</li>
+     *   <li>version: 수정 시 필수 (낙관적 락)</li>
+     * </ul>
+     */
+    public record SaveRequest(
+            @NotNull(message = "수입/지출을 선택해 주세요.") TransactionType type,
+            Visibility visibility,
+            @NotBlank(message = "거래명을 입력해 주세요.") @Size(max = 100, message = "거래명은 100자 이하로 입력해 주세요.") String title,
+            @NotNull(message = "금액을 입력해 주세요.") @DecimalMin(value = "1", message = "금액은 1원 이상이어야 합니다.") BigDecimal amount,
+            @NotNull(message = "날짜를 입력해 주세요.") LocalDate transactionDate,
+            Long categoryId,
+            Long paymentMethodId,
+            Long payerId,
+            ShareType shareType,
+            @Valid @Size(max = 50) List<ShareRequest> shares,
+            @Size(max = 500, message = "메모는 500자 이하로 입력해 주세요.") String memo,
+            Long version
+    ) {
+    }
+
+    /** RATIO 면 ratio(백분율), AMOUNT 면 amount 를 채운다. EQUAL 은 userId 만. */
+    public record ShareRequest(@NotNull Long userId, BigDecimal ratio, BigDecimal amount) {
+    }
+
+    // ------------------------------------------------------------------ 응답
+
+    public record CategoryRef(Long id, String name, String icon, String color) {
+        static CategoryRef of(Category c) {
+            return c == null ? null : new CategoryRef(c.getId(), c.getName(), c.getIcon(), c.getColor());
+        }
+    }
+
+    public record PaymentMethodRef(Long id, String name, PaymentMethodKind kind) {
+        static PaymentMethodRef of(PaymentMethod p) {
+            return p == null ? null : new PaymentMethodRef(p.getId(), p.getName(), p.getKind());
+        }
+    }
+
+    public record UserRef(Long userId, String nickname) {
+        static UserRef of(User u) {
+            return new UserRef(u.getId(), u.getNickname());
+        }
+    }
+
+    public record ShareResponse(Long userId, String nickname, BigDecimal ratio, BigDecimal amount) {
+        static ShareResponse of(TransactionShare s) {
+            return new ShareResponse(s.getUser().getId(), s.getUser().getNickname(), s.getShareRatio(), s.getShareAmount());
+        }
+    }
+
+    /** 거래 상세. editable = 요청자가 수정·삭제할 수 있는지 (작성자 또는 BOOK 거래의 ADMIN, 정산 잠금 아님) */
+    public record TransactionResponse(
+            Long id, Long bookId, TransactionType type, Visibility visibility, String title, BigDecimal amount,
+            LocalDate transactionDate, CategoryRef category, PaymentMethodRef paymentMethod, UserRef payer, UserRef author,
+            ShareType shareType, List<ShareResponse> shares, String memo, boolean locked, boolean editable,
+            Long version, Instant createdAt, Instant updatedAt
+    ) {
+        public static TransactionResponse of(Transaction t, boolean editable) {
+            return new TransactionResponse(t.getId(), t.getBook().getId(), t.getType(), t.getVisibility(), t.getTitle(),
+                    t.getAmount(), t.getTransactionDate(), CategoryRef.of(t.getCategory()),
+                    PaymentMethodRef.of(t.getPaymentMethod()), UserRef.of(t.getPayer()), UserRef.of(t.getAuthor()),
+                    t.getShareType(), t.getShares().stream().map(ShareResponse::of).toList(), t.getMemo(),
+                    t.isLocked(), editable, t.getVersion(), t.getCreatedAt(), t.getUpdatedAt());
+        }
+    }
+
+    /** 목록 항목 (부담 내역 제외). mine = 내가 작성한 거래 */
+    public record TransactionListItem(
+            Long id, TransactionType type, Visibility visibility, String title, BigDecimal amount,
+            LocalDate transactionDate, CategoryRef category, String payerNickname, String paymentMethodName,
+            boolean mine, boolean locked
+    ) {
+        public static TransactionListItem of(Transaction t, Long currentUserId) {
+            return new TransactionListItem(t.getId(), t.getType(), t.getVisibility(), t.getTitle(), t.getAmount(),
+                    t.getTransactionDate(), CategoryRef.of(t.getCategory()), t.getPayer().getNickname(),
+                    t.getPaymentMethod() == null ? null : t.getPaymentMethod().getName(),
+                    t.getAuthor().getId().equals(currentUserId), t.isLocked());
+        }
+    }
+
+    /** 목록 조회 조건 */
+    public record SearchCondition(
+            LocalDate from, LocalDate to, TransactionType type, Visibility visibility,
+            List<Long> categoryIds, Long memberId, String keyword
+    ) {
+    }
+
+    public record DailySum(LocalDate date, BigDecimal income, BigDecimal expense) {
+    }
+
+    /** 월별 달력: 일자별 합계 + 월 합계. net = 수입 − 지출 (이 가계부 안에서만의 수지) */
+    public record CalendarResponse(YearMonth month, List<DailySum> days, BigDecimal income, BigDecimal expense,
+                                   BigDecimal net) {
+    }
+
+    public record SummaryResponse(LocalDate from, LocalDate to, BigDecimal income, BigDecimal expense, BigDecimal net) {
+    }
+}

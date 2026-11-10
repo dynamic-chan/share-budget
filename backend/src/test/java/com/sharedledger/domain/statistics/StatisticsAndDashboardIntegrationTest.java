@@ -1,0 +1,160 @@
+package com.sharedledger.domain.statistics;
+
+import static org.hamcrest.Matchers.contains;
+import static org.hamcrest.Matchers.hasSize;
+import static org.hamcrest.Matchers.not;
+import static org.hamcrest.Matchers.hasItem;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import java.util.HashMap;
+import java.util.Map;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.test.web.servlet.MockMvc;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.sharedledger.support.IntegrationTest;
+import com.sharedledger.support.TestApi;
+import com.sharedledger.support.TestApi.TestUser;
+
+/**
+ * 통계·대시보드. 핵심: 공유 가계부 통계는 BOOK 거래만 (D-03) — 작성자 본인이 봐도 PRIVATE 는 빠진다.
+ * 대시보드는 개인·공유를 분리하고 합산 잔액을 만들지 않는다 (D-18).
+ *
+ * 시나리오(공유 가계부, A=관리자, B=구성원)
+ *  11월: A 결제 10,000(1/N), B 결제 6,000(1/N), B PRIVATE 50,000, A 받은 수입 3,000
+ *  10월: A 결제 8,000(1/N)
+ *  A 개인 가계부 11월: 수입 2,000,000, 지출 식비 30,000
+ */
+@IntegrationTest
+class StatisticsAndDashboardIntegrationTest {
+
+    @Autowired private MockMvc mockMvc;
+    @Autowired private ObjectMapper objectMapper;
+
+    private TestApi api;
+    private TestUser a;
+    private TestUser b;
+    private Long bookId;
+    private String stats;
+
+    @BeforeEach
+    void setUp() throws Exception {
+        api = new TestApi(mockMvc, objectMapper);
+        a = api.signup("A");
+        b = api.signup("B");
+        bookId = api.createSharedBook(a, "생활비");
+        api.join(b, api.createCodeInvitation(a, bookId, null));
+        stats = "/api/v1/books/" + bookId + "/stats";
+
+        String tx = "/api/v1/books/" + bookId + "/transactions";
+        Long food = TestApi.longValue(api.get(a, "/api/v1/books/{id}/categories?type=EXPENSE", bookId).andReturn(), "$.data[0].id");
+        post(a, tx, tx("EXPENSE", 10_000, "2026-11-03", Map.of("categoryId", food)));
+        post(b, tx, tx("EXPENSE", 6_000, "2026-11-05", Map.of()));
+        post(b, tx, tx("EXPENSE", 50_000, "2026-11-05", Map.of("visibility", "PRIVATE")));
+        post(a, tx, tx("INCOME", 3_000, "2026-11-07", Map.of()));
+        post(a, tx, tx("EXPENSE", 8_000, "2026-10-20", Map.of()));
+
+        String personal = "/api/v1/books/" + a.personalBookId() + "/transactions";
+        post(a, personal, tx("INCOME", 2_000_000, "2026-11-01", Map.of()));
+        post(a, personal, tx("EXPENSE", 30_000, "2026-11-02", Map.of("categoryId", food)));
+    }
+
+    @Test
+    void 월별_통계는_공유_거래만_집계하고_전월_대비를_계산한다() throws Exception {
+        for (TestUser viewer : new TestUser[] {a, b}) {   // 보는 사람과 무관하게 같은 값
+            api.get(viewer, stats + "/monthly?month=2026-11")
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.current.expense").value(16000))
+                    .andExpect(jsonPath("$.data.current.income").value(3000))
+                    .andExpect(jsonPath("$.data.current.net").value(-13000))
+                    .andExpect(jsonPath("$.data.previous.expense").value(8000))
+                    .andExpect(jsonPath("$.data.expenseDiff").value(8000))
+                    .andExpect(jsonPath("$.data.expenseRate").value(100))
+                    .andExpect(jsonPath("$.data.incomeRate").doesNotExist());
+        }
+    }
+
+    @Test
+    void 카테고리별_통계는_비율과_미분류를_포함한다() throws Exception {
+        api.get(b, stats + "/categories?month=2026-11&type=EXPENSE")
+                .andExpect(jsonPath("$.data.total").value(16000))
+                .andExpect(jsonPath("$.data.categories", hasSize(2)))
+                .andExpect(jsonPath("$.data.categories[0].amount").value(10000))
+                .andExpect(jsonPath("$.data.categories[0].ratio").value(62.5))
+                .andExpect(jsonPath("$.data.categories[1].name").value("미분류"))
+                .andExpect(jsonPath("$.data.categories[1].amount").value(6000));
+    }
+
+    @Test
+    void 구성원별_결제액과_부담액() throws Exception {
+        api.get(a, stats + "/members?month=2026-11")
+                .andExpect(jsonPath("$.data.members", hasSize(2)))
+                .andExpect(jsonPath("$.data.members[?(@.userId == " + a.id() + ")].paid").value(contains(10000)))
+                .andExpect(jsonPath("$.data.members[?(@.userId == " + a.id() + ")].burden").value(contains(8000)))
+                .andExpect(jsonPath("$.data.members[?(@.userId == " + a.id() + ")].balance").value(contains(2000)))
+                .andExpect(jsonPath("$.data.members[?(@.userId == " + b.id() + ")].balance").value(contains(-2000)));
+    }
+
+    @Test
+    void 연간_추이() throws Exception {
+        api.get(a, stats + "/yearly?year=2026")
+                .andExpect(jsonPath("$.data.months", hasSize(12)))
+                .andExpect(jsonPath("$.data.months[9].expense").value(8000))
+                .andExpect(jsonPath("$.data.months[10].expense").value(16000))
+                .andExpect(jsonPath("$.data.total.expense").value(24000));
+    }
+
+    @Test
+    void 개인_가계부_통계는_본인_거래_전체() throws Exception {
+        api.get(a, "/api/v1/books/{id}/stats/monthly?month=2026-11", a.personalBookId())
+                .andExpect(jsonPath("$.data.current.income").value(2000000))
+                .andExpect(jsonPath("$.data.current.expense").value(30000));
+    }
+
+    @Test
+    void 비구성원은_통계를_볼_수_없다() throws Exception {
+        TestUser outsider = api.signup("Outsider");
+        api.get(outsider, stats + "/monthly").andExpect(status().isNotFound());
+    }
+
+    @Test
+    void 대시보드는_개인과_공유를_분리하고_합산_잔액이_없다() throws Exception {
+        api.get(a, "/api/v1/dashboard?month=2026-11")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.personal.bookId").value(a.personalBookId()))
+                .andExpect(jsonPath("$.data.personal.income").value(2000000))
+                .andExpect(jsonPath("$.data.personal.expense").value(30000))
+                .andExpect(jsonPath("$.data.personal.topCategories[0].amount").value(30000))
+                .andExpect(jsonPath("$.data.sharedBooks", hasSize(1)))
+                .andExpect(jsonPath("$.data.sharedBooks[0].bookId").value(bookId))
+                .andExpect(jsonPath("$.data.sharedBooks[0].expense").value(16000))
+                .andExpect(jsonPath("$.data.sharedBooks[0].memberCount").value(2))
+                .andExpect(jsonPath("$.data.sharedBooks[0].myPaid").value(10000))
+                .andExpect(jsonPath("$.data.sharedBooks[0].myBurden").value(8000))
+                .andExpect(jsonPath("$.data.totalBalance").doesNotExist())
+                .andExpect(jsonPath("$.data.total").doesNotExist());
+    }
+
+    @Test
+    void 최근_거래에_남의_PRIVATE_거래는_없다() throws Exception {
+        api.get(a, "/api/v1/dashboard?month=2026-11")
+                .andExpect(jsonPath("$.data.recentTransactions[*].amount").value(not(hasItem(50000))));
+        api.get(b, "/api/v1/dashboard?month=2026-11")
+                .andExpect(jsonPath("$.data.recentTransactions[*].amount").value(hasItem(50000)))
+                .andExpect(jsonPath("$.data.sharedBooks[0].myBurden").value(8000));
+    }
+
+    private void post(TestUser user, String url, Map<String, Object> body) throws Exception {
+        api.post(user, url, body).andExpect(status().isCreated());
+    }
+
+    private static Map<String, Object> tx(String type, long amount, String date, Map<String, Object> extra) {
+        Map<String, Object> body = new HashMap<>(Map.of("type", type, "title", type + "-" + amount, "amount", amount, "transactionDate", date));
+        body.putAll(extra);
+        return body;
+    }
+}

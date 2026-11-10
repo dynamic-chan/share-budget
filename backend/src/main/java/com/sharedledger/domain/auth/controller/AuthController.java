@@ -1,0 +1,95 @@
+package com.sharedledger.domain.auth.controller;
+
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.validation.annotation.Validated;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+
+import com.sharedledger.domain.auth.dto.AuthResponse;
+import com.sharedledger.domain.auth.dto.EmailAvailabilityResponse;
+import com.sharedledger.domain.auth.dto.LoginRequest;
+import com.sharedledger.domain.auth.dto.SignupRequest;
+import com.sharedledger.domain.auth.service.AuthService;
+import com.sharedledger.domain.auth.service.ClientInfo;
+import com.sharedledger.domain.auth.service.SessionIssuer.AuthSession;
+import com.sharedledger.global.error.BusinessException;
+import com.sharedledger.global.error.ErrorCode;
+import com.sharedledger.global.error.ErrorResponse;
+import com.sharedledger.global.response.ApiResponse;
+
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.Email;
+import jakarta.validation.constraints.NotBlank;
+import lombok.RequiredArgsConstructor;
+
+@Tag(name = "Auth", description = "회원가입·로그인·토큰")
+@Validated
+@RestController
+@RequestMapping("/api/v1/auth")
+@RequiredArgsConstructor
+public class AuthController {
+
+    private final AuthService authService;
+    private final RefreshCookieManager cookieManager;
+
+    @Operation(summary = "회원가입", description = "개인 가계부를 자동 생성하고 바로 로그인 상태로 응답한다.", security = {})
+    @PostMapping("/signup")
+    public ResponseEntity<ApiResponse<AuthResponse>> signup(@Valid @RequestBody SignupRequest request,
+                                                            HttpServletRequest http) {
+        return withSession(HttpStatus.CREATED, authService.signup(request, ClientInfo.from(http)));
+    }
+
+    @Operation(summary = "이메일 사용 가능 여부", security = {})
+    @GetMapping("/email-availability")
+    public ApiResponse<EmailAvailabilityResponse> emailAvailability(
+            @RequestParam @NotBlank(message = "이메일을 입력해 주세요.") @Email(message = "이메일 형식이 올바르지 않습니다.") String email) {
+        return ApiResponse.ok(authService.checkEmail(email));
+    }
+
+    @Operation(summary = "로그인", security = {})
+    @PostMapping("/login")
+    public ResponseEntity<ApiResponse<AuthResponse>> login(@Valid @RequestBody LoginRequest request,
+                                                           HttpServletRequest http) {
+        return withSession(HttpStatus.OK, authService.login(request, ClientInfo.from(http)));
+    }
+
+    @Operation(summary = "토큰 재발급", description = "Refresh 쿠키로 새 Access Token 과 새 Refresh 쿠키를 발급한다(회전).", security = {})
+    @PostMapping("/refresh")
+    public ResponseEntity<ApiResponse<AuthResponse>> refresh(HttpServletRequest http) {
+        try {
+            return withSession(HttpStatus.OK, authService.refresh(cookieManager.read(http), ClientInfo.from(http)));
+        } catch (BusinessException e) {
+            var response = ResponseEntity.status(e.getErrorCode().getStatus());
+            // 무효한 쿠키는 지워서 브라우저가 계속 보내지 않게 한다.
+            // 단, 다른 탭이 방금 회전시킨 경우(ROTATED)는 브라우저의 새 쿠키를 지우면 안 된다.
+            if (e.getErrorCode() != ErrorCode.REFRESH_TOKEN_ROTATED) {
+                response.header(HttpHeaders.SET_COOKIE, cookieManager.clear().toString());
+            }
+            return response.body(ApiResponse.fail(ErrorResponse.of(e.getErrorCode(), e.getMessage())));
+        }
+    }
+
+    @Operation(summary = "로그아웃", description = "현재 기기의 Refresh Token 을 폐기하고 쿠키를 삭제한다.", security = {})
+    @PostMapping("/logout")
+    public ResponseEntity<ApiResponse<Void>> logout(HttpServletRequest http) {
+        authService.logout(cookieManager.read(http));
+        return ResponseEntity.ok()
+                .header(HttpHeaders.SET_COOKIE, cookieManager.clear().toString())
+                .body(ApiResponse.ok());
+    }
+
+    private ResponseEntity<ApiResponse<AuthResponse>> withSession(HttpStatus status, AuthSession session) {
+        return ResponseEntity.status(status)
+                .header(HttpHeaders.SET_COOKIE, cookieManager.create(session.refreshToken()).toString())
+                .body(ApiResponse.ok(AuthResponse.bearer(session.accessToken(), session.expiresIn(), session.user())));
+    }
+}

@@ -1,0 +1,62 @@
+package com.sharedledger.global.security.ratelimit;
+
+import java.io.IOException;
+import java.time.Duration;
+import java.util.Map;
+import java.util.Optional;
+
+import org.springframework.web.filter.OncePerRequestFilter;
+
+import com.sharedledger.global.error.ErrorCode;
+import com.sharedledger.global.security.ErrorResponseWriter;
+
+import jakarta.servlet.FilterChain;
+import jakarta.servlet.ServletException;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+
+/**
+ * 인증 API 의 IP 별 호출 횟수 제한 (D-29). 한도를 넘으면 구간이 끝날 때까지 429 + Retry-After.
+ * 운영에서 리버스 프록시 뒤에 있으면 server.forward-headers-strategy 로 실제 클라이언트 IP 를 쓴다.
+ * (서블릿 필터로 중복 등록되지 않도록 빈이 아닌 SecurityConfig 에서 직접 생성한다)
+ */
+public class AuthRateLimitFilter extends OncePerRequestFilter {
+
+    private record Rule(String name, int limit, Duration window) {
+    }
+
+    private final FixedWindowCounter counter;
+    private final ErrorResponseWriter errorResponseWriter;
+    private final boolean enabled;
+    private final Map<String, Rule> rules;
+
+    public AuthRateLimitFilter(FixedWindowCounter counter, ErrorResponseWriter errorResponseWriter, AuthLimitProperties properties) {
+        this.counter = counter;
+        this.errorResponseWriter = errorResponseWriter;
+        AuthLimitProperties.RateLimit limit = properties.rateLimit();
+        this.enabled = limit.enabled();
+        this.rules = Map.of(
+                "POST /api/v1/auth/login", new Rule("login", limit.loginPerMinute(), Duration.ofMinutes(1)),
+                "POST /api/v1/auth/signup", new Rule("signup", limit.signupPerTenMinutes(), Duration.ofMinutes(10)),
+                "GET /api/v1/auth/email-availability", new Rule("email-check", limit.emailCheckPerMinute(), Duration.ofMinutes(1)),
+                "POST /api/v1/auth/refresh", new Rule("refresh", limit.refreshPerMinute(), Duration.ofMinutes(1)));
+    }
+
+    @Override
+    protected boolean shouldNotFilter(HttpServletRequest request) {
+        return !enabled || !rules.containsKey(request.getMethod() + " " + request.getRequestURI());
+    }
+
+    @Override
+    protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
+            throws ServletException, IOException {
+        Rule rule = rules.get(request.getMethod() + " " + request.getRequestURI());
+        Optional<Duration> blocked = counter.hit("rate:" + rule.name() + ":" + request.getRemoteAddr(),
+                rule.limit(), rule.window(), rule.window());
+        if (blocked.isPresent()) {
+            errorResponseWriter.writeTooManyRequests(response, ErrorCode.TOO_MANY_REQUESTS, blocked.get());
+            return;
+        }
+        chain.doFilter(request, response);
+    }
+}

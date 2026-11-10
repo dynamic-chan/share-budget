@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#f3f3f3" />
+    <meta name="description" content="개인 가계부와 공유 가계부를 함께 관리하는 Shared Ledger" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <!-- 테마: 화면을 그리기 전에 적용해 새로고침 시 깜빡임을 막는다 (lib/theme.ts 와 같은 키) -->
+    <script>
+      try {
+        var t = localStorage.getItem('shared-ledger:theme')
+        if (t === 'LIGHT') document.documentElement.dataset.theme = 'light'
+        if (t === 'DARK') document.documentElement.dataset.theme = 'dark'
+      } catch (e) {}
+    </script>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <!-- 숫자·금액: Manrope / 한글: Pretendard -->
+    <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400..700&display=swap" rel="stylesheet" />
+    <link
+      rel="stylesheet"
+      href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css"
+    />
+    <title>Shared Ledger</title>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

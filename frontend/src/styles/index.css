@@ -1,0 +1,144 @@
+@import 'tailwindcss';
+
+/*
+ * Shared Ledger 디자인 토큰 (D-25 디자인 재설정)
+ * 팔레트: taste-skill 이 핀테크용으로 뽑은 두 가지
+ *   - 라이트 white-mint-tiles   (흰 바탕 + 민트)
+ *   - 다크   charcoal-room-sage  (차콜 바탕 + 세이지)
+ * 테마: <html data-theme="light|dark">, 속성이 없으면 시스템 설정을 따른다 (설정 > 테마)
+ *
+ * 포인트 색은 역할별로 나눈다 — 밝은 민트는 글자로 쓰면 읽히지 않기 때문
+ *   accent        채움(주 버튼·FAB·선택 칩)      on-accent   그 위의 글자
+ *   accent-strong 글자·테두리·포커스 링 (배경 대비 4.5:1 이상)
+ *   accent-soft   선택·강조 배경
+ * 수입(파랑)·지출(빨강)은 항상 +/− 부호와 함께 쓴다 (색에만 의존하지 않음). 보라색은 쓰지 않는다.
+ */
+@theme {
+  --font-sans:
+    'Pretendard Variable', Pretendard, -apple-system, BlinkMacSystemFont, system-ui, 'Apple SD Gothic Neo',
+    'Noto Sans KR', 'Malgun Gothic', sans-serif;
+  /* 금액·숫자: 열린 숫자형의 Manrope (한글 글리프가 없어 한글은 Pretendard 로 대체됨) */
+  --font-num: Manrope, 'Pretendard Variable', Pretendard, system-ui, sans-serif;
+
+  --color-canvas: #f3f3f3;
+  --color-surface: #ffffff;
+  --color-line: #e3e3e3;
+  --color-ink: #232323;
+  --color-ink-muted: #5a5d62;
+  --color-ink-subtle: #74777c;
+
+  --color-accent: #a1ffcb;
+  --color-accent-hover: #84f3b4;
+  --color-on-accent: #0d2b1c;
+  --color-accent-strong: #127349;
+  --color-accent-soft: #e6fbef;
+
+  --color-income: #1d5fd6;
+  --color-income-soft: #e9f0fd;
+  --color-expense: #d23744;
+  --color-expense-soft: #fdecee;
+
+  --color-personal: #b45309;
+  --color-personal-soft: #fdf1e3;
+  --color-shared: #127349;
+  --color-shared-soft: #e6fbef;
+
+  --radius-card: 1rem;
+  --shadow-card: 0 1px 2px rgb(0 0 0 / 0.04), 0 2px 8px rgb(0 0 0 / 0.04);
+}
+
+/* 다크 — charcoal-room-sage */
+@layer base {
+  :root {
+    color-scheme: light;
+  }
+
+  :root[data-theme='dark'] {
+    color-scheme: dark;
+    --color-canvas: #1c1c1c;
+    --color-surface: #262626;
+    --color-line: #3a3a3a;
+    --color-ink: #f1f1ef;
+    --color-ink-muted: #c2c2bc;
+    --color-ink-subtle: #9c9c96;
+    --color-accent: #8fa68e;
+    --color-accent-hover: #a3b8a2;
+    --color-on-accent: #111611;
+    --color-accent-strong: #b3c8b2;
+    --color-accent-soft: #2d362c;
+    --color-income: #82abff;
+    --color-income-soft: #1f2a40;
+    --color-expense: #ff8b8b;
+    --color-expense-soft: #3d2224;
+    --color-personal: #f2a65a;
+    --color-personal-soft: #3b2c1c;
+    --color-shared: #b3c8b2;
+    --color-shared-soft: #2d362c;
+    --shadow-card: 0 0 0 transparent;
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme='light']) {
+      color-scheme: dark;
+      --color-canvas: #1c1c1c;
+      --color-surface: #262626;
+      --color-line: #3a3a3a;
+      --color-ink: #f1f1ef;
+      --color-ink-muted: #c2c2bc;
+      --color-ink-subtle: #9c9c96;
+      --color-accent: #8fa68e;
+      --color-accent-hover: #a3b8a2;
+      --color-on-accent: #111611;
+      --color-accent-strong: #b3c8b2;
+      --color-accent-soft: #2d362c;
+      --color-income: #82abff;
+      --color-income-soft: #1f2a40;
+      --color-expense: #ff8b8b;
+      --color-expense-soft: #3d2224;
+      --color-personal: #f2a65a;
+      --color-personal-soft: #3b2c1c;
+      --color-shared: #b3c8b2;
+      --color-shared-soft: #2d362c;
+      --shadow-card: 0 0 0 transparent;
+    }
+  }
+
+  html {
+    -webkit-text-size-adjust: 100%;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  body {
+    @apply bg-canvas font-sans text-ink antialiased;
+  }
+
+  :focus-visible {
+    @apply outline-2 outline-offset-2 outline-accent-strong;
+  }
+
+  /* 동작 줄이기 설정 존중 */
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      transition-duration: 0.01ms !important;
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+    }
+  }
+}
+
+/* 링크 카드 공통 반응: 마우스를 올리면 2px 떠오르고, 누르면 제자리 */
+@utility lift {
+  transition:
+    transform 160ms ease,
+    box-shadow 160ms ease,
+    background-color 160ms ease;
+  &:hover {
+    transform: translateY(-2px);
+    box-shadow: var(--shadow-card);
+  }
+  &:active {
+    transform: translateY(0);
+  }
+}

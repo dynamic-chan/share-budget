@@ -1,0 +1,152 @@
+import { useQuery } from '@tanstack/react-query'
+import { Link, useSearchParams } from 'react-router'
+import { toApiError } from '@/api/client'
+import { statsApi, type Dashboard } from '@/api/stats'
+import { PageHeader } from '@/components/layout/PageHeader'
+import { Amount } from '@/components/ui/Amount'
+import { Badge } from '@/components/ui/Badge'
+import { BarList } from '@/components/ui/BarList'
+import { ButtonLink } from '@/components/ui/Button'
+import { Card } from '@/components/ui/Card'
+import { MonthNavigator } from '@/components/ui/MonthNavigator'
+import { EmptyState, ErrorState, LoadingState } from '@/components/ui/StateViews'
+import { cn } from '@/lib/cn'
+import { isValidMonth, thisMonth, formatDay } from '@/lib/date'
+import { useAuthStore } from '@/stores/authStore'
+import { useBookStore } from '@/stores/bookStore'
+
+/**
+ * 통합 대시보드 (F12)
+ * 개인 영역과 공유 가계부별 영역을 시각적으로 분리하고, 서로 다른 가계부 금액은 합산하지 않는다 (D-18).
+ */
+export function DashboardPage() {
+  const nickname = useAuthStore((s) => s.user?.nickname)
+  const [params, setParams] = useSearchParams()
+  const month = isValidMonth(params.get('month')) ? params.get('month')! : thisMonth()
+  const dashboard = useQuery({ queryKey: ['dashboard', month], queryFn: () => statsApi.dashboard(month) })
+
+  return (
+    <>
+      <PageHeader title={nickname ? `${nickname}님의 가계부` : '홈'} description="가계부마다 따로 집계해요. 서로 다른 가계부 금액은 합치지 않아요." />
+      <div className="mb-4">
+        <MonthNavigator month={month} onChange={(m) => setParams({ month: m }, { replace: true })} />
+      </div>
+
+      {dashboard.isPending && <Card><LoadingState lines={6} /></Card>}
+      {dashboard.isError && <Card><ErrorState message={toApiError(dashboard.error).message} onRetry={() => void dashboard.refetch()} /></Card>}
+      {dashboard.data && <DashboardBody data={dashboard.data} month={month} />}
+    </>
+  )
+}
+
+function DashboardBody({ data, month }: { data: Dashboard; month: string }) {
+  const setCurrentBookId = useBookStore((s) => s.setCurrentBookId)
+  const p = data.personal
+
+  return (
+    <div className="grid gap-4 lg:grid-cols-2">
+      {/* 개인 영역 */}
+      <section aria-labelledby="personal-title" className="rounded-card border-t-4 border-t-personal bg-surface p-5 shadow-card ring-1 ring-line">
+        <header className="mb-4 flex items-center justify-between">
+          <h2 id="personal-title" className="font-semibold text-personal">개인</h2>
+          {p && (
+            <Link to={`/books/${p.bookId}/transactions?month=${month}`} onClick={() => setCurrentBookId(p.bookId)} className="text-sm text-ink-muted hover:text-ink">
+              {p.name} 보기 ›
+            </Link>
+          )}
+        </header>
+        {p ? (
+          <>
+            <TotalsRow income={p.income} expense={p.expense} net={p.net} />
+            <h3 className="mt-5 mb-3 text-sm font-semibold text-ink-muted">지출 많은 카테고리</h3>
+            <BarList
+              items={p.topCategories.map((c) => ({ key: c.categoryId ?? c.name, label: c.name, value: c.amount, note: `${c.ratio}%`, color: c.color ?? 'var(--color-personal)' }))}
+              emptyText="이번 달 지출이 없어요"
+            />
+          </>
+        ) : (
+          <EmptyState title="개인 가계부가 없어요" />
+        )}
+      </section>
+
+      {/* 공유 영역 */}
+      <section aria-labelledby="shared-title" className="rounded-card border-t-4 border-t-shared bg-surface p-5 shadow-card ring-1 ring-line">
+        <header className="mb-4 flex items-center justify-between">
+          <h2 id="shared-title" className="font-semibold text-shared">공유 가계부</h2>
+          <Link to="/books?create=1" className="text-sm text-ink-muted hover:text-ink">+ 새 가계부</Link>
+        </header>
+        {data.sharedBooks.length === 0 ? (
+          <EmptyState
+            title="참여 중인 공유 가계부가 없어요"
+            description="함께 쓰는 가계부를 만들고 구성원을 초대해 보세요."
+            action={<ButtonLink to="/books?create=1" variant="secondary">공유 가계부 만들기</ButtonLink>}
+          />
+        ) : (
+          <ul className="space-y-3">
+            {data.sharedBooks.map((b) => (
+              <li key={b.bookId}>
+                <Link
+                  to={`/books/${b.bookId}/transactions?month=${month}`}
+                  onClick={() => setCurrentBookId(b.bookId)}
+                  className="lift block rounded-xl bg-surface p-4 ring-1 ring-line"
+                >
+                  <div className="mb-3 flex items-center gap-2">
+                    <span className="size-2.5 rounded-full" style={{ backgroundColor: b.color ?? 'var(--color-shared)' }} />
+                    <span className="truncate font-semibold">{b.name}</span>
+                    <span className="text-xs text-ink-subtle">{b.memberCount}명</span>
+                  </div>
+                  <TotalsRow income={b.income} expense={b.expense} net={b.net} compact />
+                  <p className="mt-3 flex flex-wrap gap-x-4 gap-y-1 border-t border-line pt-3 text-xs text-ink-muted">
+                    <span>내가 결제 <strong className="font-semibold text-ink tabular-nums">{b.myPaid.toLocaleString('ko-KR')}원</strong></span>
+                    <span>내 부담 <strong className="font-semibold text-ink tabular-nums">{b.myBurden.toLocaleString('ko-KR')}원</strong></span>
+                  </p>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      {/* 최근 거래 */}
+      <Card title="최근 거래" className="lg:col-span-2">
+        {data.recentTransactions.length === 0 ? (
+          <EmptyState title="아직 기록한 거래가 없어요" />
+        ) : (
+          <ul className="divide-y divide-line">
+            {data.recentTransactions.map((t) => (
+              <li key={t.id}>
+                <Link
+                  to={`/books/${t.bookId}/transactions/${t.id}`}
+                  onClick={() => setCurrentBookId(t.bookId)}
+                  className="flex min-h-14 items-center gap-3 py-2.5"
+                >
+                  <span className="min-w-0 flex-1">
+                    <span className="flex items-center gap-1.5">
+                      <span className="truncate font-medium">{t.title}</span>
+                      {t.visibility === 'PRIVATE' && <Badge tone="personal">나만</Badge>}
+                    </span>
+                    <span className="block truncate text-xs text-ink-muted">
+                      {t.bookName} · {formatDay(t.transactionDate)}{t.categoryName ? ` · ${t.categoryName}` : ''}
+                    </span>
+                  </span>
+                  <Amount value={t.amount} type={t.type} className="shrink-0" />
+                </Link>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Card>
+    </div>
+  )
+}
+
+function TotalsRow({ income, expense, net, compact }: { income: number; expense: number; net: number; compact?: boolean }) {
+  const size = cn('whitespace-nowrap', compact ? 'text-[15px] sm:text-base' : 'text-[15px] sm:text-xl')
+  return (
+    <dl className="grid grid-cols-3 gap-2">
+      <div><dt className="text-xs text-ink-muted">수입</dt><dd><Amount value={income} type="INCOME" className={size} /></dd></div>
+      <div><dt className="text-xs text-ink-muted">지출</dt><dd><Amount value={expense} type="EXPENSE" className={size} /></dd></div>
+      <div><dt className="text-xs text-ink-muted">수지</dt><dd><Amount value={net} net className={size} /></dd></div>
+    </dl>
+  )
+}

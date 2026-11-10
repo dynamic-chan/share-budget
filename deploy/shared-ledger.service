@@ -1,0 +1,31 @@
+# Shared Ledger 백엔드 — systemd 서비스 예시
+# 위치: /etc/systemd/system/shared-ledger.service
+# 적용: sudo systemctl daemon-reload && sudo systemctl enable --now shared-ledger
+# 로그: journalctl -u shared-ledger -f
+
+[Unit]
+Description=Shared Ledger API (Spring Boot)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=ledger
+Group=ledger
+WorkingDirectory=/opt/shared-ledger
+# 비밀값(DB 비밀번호, JWT_SECRET)은 이 파일에만 둔다. 권한: chmod 600, 소유자 root
+EnvironmentFile=/etc/shared-ledger/backend.env
+ExecStart=/usr/bin/java -Xms256m -Xmx512m -Duser.timezone=UTC -jar /opt/shared-ledger/app.jar
+# Spring Boot 정상 종료(SIGTERM) 시 종료 코드 143
+SuccessExitStatus=143
+TimeoutStopSec=30
+Restart=on-failure
+RestartSec=5
+
+# 최소 권한
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+
+[Install]
+WantedBy=multi-user.target

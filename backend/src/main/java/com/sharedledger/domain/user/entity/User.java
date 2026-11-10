@@ -1,0 +1,97 @@
+package com.sharedledger.domain.user.entity;
+
+import java.time.Instant;
+import java.util.Locale;
+
+import com.sharedledger.global.entity.SoftDeletableEntity;
+
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
+import jakarta.persistence.Table;
+import lombok.AccessLevel;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+
+@Getter
+@Entity
+@Table(name = "users")
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
+public class User extends SoftDeletableEntity {
+
+    public static final String WITHDRAWN_NICKNAME = "탈퇴한 사용자";
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+
+    @Column(nullable = false, length = 255)
+    private String email;
+
+    @Column(name = "password_hash", nullable = false, length = 100)
+    private String passwordHash;
+
+    @Column(nullable = false, length = 30)
+    private String nickname;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 20)
+    private UserRole role;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 20)
+    private UserStatus status;
+
+    @Column(name = "last_login_at")
+    private Instant lastLoginAt;
+
+    private User(String email, String passwordHash, String nickname) {
+        this.email = normalizeEmail(email);
+        this.passwordHash = passwordHash;
+        this.nickname = nickname;
+        this.role = UserRole.USER;
+        this.status = UserStatus.ACTIVE;
+    }
+
+    /** @param passwordHash 이미 BCrypt 로 해시된 값 */
+    public static User create(String email, String passwordHash, String nickname) {
+        return new User(email, passwordHash, nickname);
+    }
+
+    /** 이메일은 앞뒤 공백 제거 + 소문자로 저장한다 (DB CHECK ck_users_email_lower). */
+    public static String normalizeEmail(String email) {
+        return email == null ? null : email.trim().toLowerCase(Locale.ROOT);
+    }
+
+    public boolean isActive() {
+        return status == UserStatus.ACTIVE && !isDeleted();
+    }
+
+    public void changeNickname(String nickname) {
+        this.nickname = nickname;
+    }
+
+    public void changePasswordHash(String passwordHash) {
+        this.passwordHash = passwordHash;
+    }
+
+    public void recordLogin(Instant now) {
+        this.lastLoginAt = now;
+    }
+
+    /**
+     * 회원 탈퇴 (D-13): 소프트 삭제 + 개인정보 익명화. 같은 이메일로 재가입할 수 있도록 이메일을 비운다.
+     * 비밀번호 해시는 어떤 입력과도 일치하지 않는 값으로 바꿔 로그인을 막는다.
+     */
+    public void withdraw(Instant now) {
+        this.status = UserStatus.WITHDRAWN;
+        this.email = "withdrawn+" + id + "@invalid";
+        this.nickname = WITHDRAWN_NICKNAME;
+        this.passwordHash = "!withdrawn";
+        markDeleted(now);
+    }
+}

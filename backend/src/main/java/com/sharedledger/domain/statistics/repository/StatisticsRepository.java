@@ -1,0 +1,140 @@
+package com.sharedledger.domain.statistics.repository;
+
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.util.Collection;
+import java.util.List;
+
+import org.springframework.stereotype.Repository;
+
+import com.sharedledger.domain.transaction.entity.TransactionType;
+
+import jakarta.persistence.EntityManager;
+import lombok.RequiredArgsConstructor;
+
+/**
+ * 통계·대시보드 집계 쿼리.
+ * <p>
+ * <b>통계 범위 (D-03)</b>: 공유 가계부는 BOOK 거래만, 개인 가계부는 소유자(=작성자) 거래만 집계한다.
+ * 공유 가계부의 PRIVATE 거래는 작성자 본인의 통계에도 넣지 않는다 — 공유 통계가 보는 사람마다 달라지지 않게 하기 위함.
+ * 모든 값은 JPQL 파라미터로 바인딩한다.
+ */
+@Repository
+@RequiredArgsConstructor
+public class StatisticsRepository {
+
+    /** 통계 대상 거래 조건 (alias t) */
+    private static final String SCOPE = """
+            t.deletedAt is null
+            and (t.visibility = com.sharedledger.domain.transaction.entity.Visibility.BOOK
+                 or (t.book.type = com.sharedledger.domain.book.entity.BookType.PERSONAL and t.author.id = :userId))
+            """;
+
+    private final EntityManager em;
+
+    public record BookTypeSum(Long bookId, TransactionType type, BigDecimal total) {
+    }
+
+    public record CategorySum(Long categoryId, String name, String color, BigDecimal total, Long count) {
+    }
+
+    public record UserSum(Long userId, String nickname, BigDecimal total) {
+    }
+
+    public record BookUserSum(Long bookId, BigDecimal total) {
+    }
+
+    public record MonthSum(Integer month, TransactionType type, BigDecimal total) {
+    }
+
+    /** 가계부별 × 유형별 합계 */
+    public List<BookTypeSum> sumByBookAndType(Collection<Long> bookIds, Long userId, LocalDate from, LocalDate to) {
+        return em.createQuery("""
+                        select new com.sharedledger.domain.statistics.repository.StatisticsRepository$BookTypeSum(
+                            t.book.id, t.type, sum(t.amount))
+                        from Transaction t
+                        where t.book.id in :bookIds and t.transactionDate between :from and :to and\s""" + SCOPE + """
+                        group by t.book.id, t.type
+                        """, BookTypeSum.class)
+                .setParameter("bookIds", bookIds).setParameter("userId", userId)
+                .setParameter("from", from).setParameter("to", to)
+                .getResultList();
+    }
+
+    /** 카테고리별 합계 (미분류는 categoryId null) */
+    public List<CategorySum> sumByCategory(Long bookId, Long userId, TransactionType type, LocalDate from, LocalDate to) {
+        return em.createQuery("""
+                        select new com.sharedledger.domain.statistics.repository.StatisticsRepository$CategorySum(
+                            c.id, c.name, c.color, sum(t.amount), count(t))
+                        from Transaction t left join t.category c
+                        where t.book.id = :bookId and t.type = :type and t.transactionDate between :from and :to and\s""" + SCOPE + """
+                        group by c.id, c.name, c.color
+                        order by sum(t.amount) desc
+                        """, CategorySum.class)
+                .setParameter("bookId", bookId).setParameter("userId", userId).setParameter("type", type)
+                .setParameter("from", from).setParameter("to", to)
+                .getResultList();
+    }
+
+    /** 구성원별 실제 결제 금액 (지출) */
+    public List<UserSum> paidByUser(Long bookId, Long userId, LocalDate from, LocalDate to) {
+        return em.createQuery("""
+                        select new com.sharedledger.domain.statistics.repository.StatisticsRepository$UserSum(
+                            p.id, p.nickname, sum(t.amount))
+                        from Transaction t join t.payer p
+                        where t.book.id = :bookId
+                          and t.type = com.sharedledger.domain.transaction.entity.TransactionType.EXPENSE
+                          and t.transactionDate between :from and :to and\s""" + SCOPE + """
+                        group by p.id, p.nickname
+                        """, UserSum.class)
+                .setParameter("bookId", bookId).setParameter("userId", userId)
+                .setParameter("from", from).setParameter("to", to)
+                .getResultList();
+    }
+
+    /** 구성원별 최종 부담 금액 (지출의 transaction_shares) */
+    public List<UserSum> burdenByUser(Long bookId, Long userId, LocalDate from, LocalDate to) {
+        return em.createQuery("""
+                        select new com.sharedledger.domain.statistics.repository.StatisticsRepository$UserSum(
+                            u.id, u.nickname, sum(s.shareAmount))
+                        from TransactionShare s join s.transaction t join s.user u
+                        where t.book.id = :bookId
+                          and t.type = com.sharedledger.domain.transaction.entity.TransactionType.EXPENSE
+                          and t.transactionDate between :from and :to and\s""" + SCOPE + """
+                        group by u.id, u.nickname
+                        """, UserSum.class)
+                .setParameter("bookId", bookId).setParameter("userId", userId)
+                .setParameter("from", from).setParameter("to", to)
+                .getResultList();
+    }
+
+    /** 여러 가계부에서 내 부담액 합계 (대시보드 공유 가계부 카드) */
+    public List<BookUserSum> myBurdenByBook(Collection<Long> bookIds, Long userId, LocalDate from, LocalDate to) {
+        return em.createQuery("""
+                        select new com.sharedledger.domain.statistics.repository.StatisticsRepository$BookUserSum(
+                            t.book.id, sum(s.shareAmount))
+                        from TransactionShare s join s.transaction t
+                        where t.book.id in :bookIds and s.user.id = :userId
+                          and t.type = com.sharedledger.domain.transaction.entity.TransactionType.EXPENSE
+                          and t.transactionDate between :from and :to and\s""" + SCOPE + """
+                        group by t.book.id
+                        """, BookUserSum.class)
+                .setParameter("bookIds", bookIds).setParameter("userId", userId)
+                .setParameter("from", from).setParameter("to", to)
+                .getResultList();
+    }
+
+    /** 연간 월별 합계 */
+    public List<MonthSum> sumByMonth(Long bookId, Long userId, int year) {
+        return em.createQuery("""
+                        select new com.sharedledger.domain.statistics.repository.StatisticsRepository$MonthSum(
+                            cast(extract(month from t.transactionDate) as Integer), t.type, sum(t.amount))
+                        from Transaction t
+                        where t.book.id = :bookId and t.transactionDate between :from and :to and\s""" + SCOPE + """
+                        group by extract(month from t.transactionDate), t.type
+                        """, MonthSum.class)
+                .setParameter("bookId", bookId).setParameter("userId", userId)
+                .setParameter("from", LocalDate.of(year, 1, 1)).setParameter("to", LocalDate.of(year, 12, 31))
+                .getResultList();
+    }
+}

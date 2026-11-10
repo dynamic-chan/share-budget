@@ -1,0 +1,17 @@
+# 로컬 개발: 프로젝트 루트(.env) 의 KEY=VALUE 를 프로퍼티로 읽는다. (bootRun 작업 디렉터리 = backend/)
+spring:
+  config:
+    import:
+      - optional:file:../.env[.properties]
+      - optional:file:.env[.properties]
+  jpa:
+    properties:
+      hibernate:
+        format_sql: true
+
+logging:
+  level:
+    com.sharedledger: DEBUG
+    org.hibernate.SQL: DEBUG
+    org.hibernate.orm.jdbc.bind: INFO   # TRACE 로 바꾸면 바인딩 값 출력(개인정보 주의)
+    org.flywaydb: INFO
