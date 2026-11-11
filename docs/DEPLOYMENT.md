@@ -8,6 +8,7 @@
 ## 0. 시범 운영 구성 (2026-11-10 결정): Oracle Cloud 무료 VM + DuckDNS + Gmail
 
 지인과 함께 써 보는 단계의 무료 구성. 아래 순서대로 준비한 뒤 §4~§5 의 빌드·배포 절차를 그대로 따른다.
+Oracle 가입 전에 AWS 에서 먼저 써 보려면 §0.1 대신 [§0.5](#05-대안-aws-ec2-로-먼저-해-보기).
 
 | 구성 요소 | 선택 | 비용 |
 |---|---|---|
@@ -32,7 +33,14 @@
 
 ### 0.2 DuckDNS 도메인
 1. https://www.duckdns.org 에 로그인 → 하위 도메인 생성(예: `shared-ledger`) → current ip 에 VM 의 예약 IP 입력
-2. `nslookup shared-ledger.duckdns.org` 로 IP 확인 후 §5.3 의 `certbot --nginx -d shared-ledger.duckdns.org`
+2. `nslookup shared-ledger.duckdns.org` 로 IP 확인 후 인증서 발급 — 우리 nginx 설정을 넣기 **전에** 기본 사이트(/var/www/html)로 받는다:
+   ```bash
+   sudo certbot certonly --webroot -w /var/www/html -d shared-ledger.duckdns.org --register-unsafely-without-email --agree-tos -n
+   # 갱신 뒤 nginx 가 새 인증서를 읽도록 (webroot 방식은 자동 reload 하지 않는다)
+   printf '#!/bin/sh\nsystemctl reload nginx\n' | sudo tee /etc/letsencrypt/renewal-hooks/deploy/reload-nginx.sh
+   sudo chmod 755 /etc/letsencrypt/renewal-hooks/deploy/reload-nginx.sh
+   ```
+   이후 §5.3 에서 `deploy/nginx.conf` 를 넣고 `sudo rm /etc/nginx/sites-enabled/default`, `sudo certbot renew --dry-run` 으로 갱신 확인 (80 포트의 `/.well-known/acme-challenge/` 예외가 갱신 경로)
 3. 이후 §5.4 점검표의 `ledger.example.com` 은 이 주소로 읽는다. `deploy/nginx.conf` 의 `server_name`, `backend.env` 의 `CORS_ALLOWED_ORIGINS`·`APP_PUBLIC_URL` 도 같은 주소로
 
 ### 0.3 Gmail 메일
@@ -40,11 +48,63 @@
 2. https://myaccount.google.com/apppasswords 에서 앱 비밀번호(16자리)를 만든다
 3. `backend.env` 에 `MAIL_HOST=smtp.gmail.com`, `MAIL_USERNAME`, `MAIL_PASSWORD` 입력 (`deploy/backend.env.example`)
 4. 배포 후 비밀번호 재설정을 한 번 요청해 메일이 오는지, 스팸함에 들어가지 않는지 확인
+   - `MAIL_PASSWORD` 는 **앱 비밀번호(16자리)** 다. Gmail 로그인 비밀번호를 넣으면 `535 Username and Password not accepted` 로 실패한다 (화면은 D-31 에 따라 항상 같은 안내라 서버 로그에서만 보인다: `journalctl -u shared-ledger | grep 메일`)
+   - 처음엔 스팸함으로 갈 수 있다 — 링크 도메인(`duckdns.org`)의 평판과 새 발신 계정 때문. 시범 단계에선 받는 사람이 "스팸 아님"·연락처 추가. 근본 해결은 자체 도메인 + 발송 서비스(Resend·Brevo 등, SPF/DKIM/DMARC)로 `MAIL_*` 교체 (코드 변경 없음, 처리방침 위탁 업체·버전 갱신)
 
 ### 0.4 공개 전에 채울 것
-- [ ] `frontend/src/pages/legal/legalContent.ts` 의 `OPERATOR`(개인정보 보호책임자 이름·문의 이메일) — 비어 있으면 처리방침에 예시 값이 보인다
-- [ ] 같은 파일 §5 의 저장 위치를 실제 리전으로 (Supabase·Oracle 리전)
-- [ ] 랜딩 `<link rel="canonical">`·`og:url` (D-30)
+- [x] `frontend/src/pages/legal/legalContent.ts` 의 `OPERATOR`(개인정보 보호책임자 이름·문의 이메일) — 비어 있으면 처리방침에 예시 값이 보인다
+- [x] 같은 파일 §5 의 저장 위치를 실제 리전으로 (Supabase·Oracle 리전) — 현재 호주(시드니)
+- [x] 서버를 AWS 로 띄웠다면(§0.5) 같은 파일 §5 의 `Oracle Corporation(미국) — 서버 운영` 을 `Amazon Web Services, Inc.(미국) — 서버 운영` 으로 바꾼다. 나중에 Oracle 로 옮기면 다시 바꾸고, 처리방침이 바뀔 때마다 `LEGAL_VERSION`·`LegalTerms.CURRENT_VERSION` 을 함께 올린다 (D-32)
+- [x] 랜딩 `<link rel="canonical">`·`og:url` (D-30) — 도메인을 바꾸면 함께 바꾼다
+
+### 0.5 대안: AWS EC2 로 먼저 해 보기
+
+> **현재 운영 (2026-11-11 첫 배포)**: AWS EC2 t3.small(Ubuntu 24.04, 시드니) + 탄력적 IP + `https://dynamic-share.duckdns.org` + Supabase `shared-ledger-prd`(시드니) + Gmail SMTP. §5.4 점검표·비밀번호 재설정 메일까지 실제 확인.
+
+Oracle 가입 전에 AWS 에서 먼저 써 보는 경우. **§0.2(DuckDNS)·§0.3(Gmail)·§3(Supabase)·§4~§5(빌드·배포)는 그대로**이고, 서버를 만드는 부분만 아래로 바꾼다.
+나중에 Oracle 로 옮길 때는 새 서버에 §5 를 다시 하고 DuckDNS 의 IP 를 바꾼다. AWS 무료 플랜은 리전이 시드니로 고정되므로(아래 3번) DB 도 시드니에 두고, 옮길 때 서울로 한 번 이전한다.
+
+**요금 (2025-07 이후 신규 계정 기준 — 가입 화면에서 다시 확인)**
+- 예전의 "t2.micro 12개월 무료" 가 아니라 **크레딧 방식**: 가입 시 $100, 안내된 활동을 마치면 최대 $100 추가
+- **무료(Free) 플랜**: 6개월이 지나거나 크레딧을 다 쓰면 끝나고, 계속 쓰려면 유료 플랜으로 바꿔야 한다. 그 전까지 요금이 청구되지 않아 맛보기에 가장 안전하다
+- 서버(t4g.small) + 디스크 20GB + 공인 IPv4 를 합쳐 대략 월 $15~20 가 크레딧에서 빠진다 (서울 리전 콘솔에서 확인)
+- 오래 무료로 운영할 계획이면 결국 Oracle(§0.1)이 유리하다 — 기간 제한이 없고 메모리가 더 크다
+
+**절차**
+1. 가입 시 **Free 플랜** 선택 → 루트 계정에 MFA 설정
+2. 남은 크레딧은 콘솔 홈의 무료 플랜 위젯에서 확인한다 (무료 플랜은 청구가 없어 예산 알림 대신 가끔 확인으로 충분)
+3. **리전은 시드니(ap-southeast-2)로 고정된다** — "새로운 AWS 경험" 무료 플랜은 가입 국가에 따라 리전 1개(한국은 시드니)만 쓸 수 있다. 서울로 바꾸려면 "고급 기능 활성화"가 필요한데, 유료 플랜 업그레이드가 먼저이고 되돌릴 수 없으며 지출 한도가 사라지므로 **하지 않는다** (2026-11-11 확인)
+   - 서버가 시드니이므로 **운영 Supabase 도 Oceania (Sydney) 리전**에 만든다. 서울 DB 와는 질의마다 왕복 약 140ms 가 더해져 화면이 느려진다
+   - 처리방침 §5 의 저장 위치는 "호주(시드니)" 로 적는다
+   - 나중에 Oracle(서울·춘천)로 옮길 때는 서울 Supabase 를 새로 만들고 §7.1 의 덤프·복구로 데이터를 옮긴다
+4. EC2 → 인스턴스 시작
+   - 이미지: **Ubuntu Server 24.04 LTS** — 아키텍처는 고를 인스턴스 유형에 맞춘다 (t4g = 64비트 Arm, t3 = x86)
+   - 인스턴스 유형: **t4g.small**(Arm, 2GB) 또는 **t3.small**(x86, 2GB). 콘솔에 "프리 티어 사용 가능" 표시가 있는 것 중에서 고른다. 1GB(t3.micro·t4g.micro)는 Spring Boot 에 빠듯하므로 고른다면 아래 7번의 swap 이 필수
+   - 키 페어: 새로 만들고 `.pem` 을 내려받아 안전한 곳에 보관 (다시 받을 수 없다)
+   - 네트워크(보안 그룹): **SSH 22 — 내 IP 만**, **HTTP 80·HTTPS 443 — 모든 곳(0.0.0.0/0)**. 8080 은 열지 않는다
+   - 스토리지: gp3 20GB
+5. EC2 → 네트워크 및 보안 → **탄력적 IP(Elastic IP)** 할당 → 인스턴스에 연결. 이 주소를 DuckDNS(§0.2)와 Supabase 네트워크 제한(§3)에 쓴다
+   - 무료 플랜 콘솔에서 보안 자격 증명·리전 변경 등 일부 화면은 "고급 기능 활성화" 를 요구한다. 누르지 말고 건너뛴다
+   - ⚠ 인스턴스에 연결하지 않은 탄력적 IP 도 요금이 나간다. 인스턴스를 지우면 탄력적 IP 도 **릴리스**한다
+6. 이 PC(Windows)에서 접속:
+   ```powershell
+   icacls .\shared-ledger.pem /inheritance:r /grant:r "$($env:USERNAME):(R)"   # 키 파일 권한을 나만 읽기로
+   ssh -i .\shared-ledger.pem ubuntu@<탄력적 IP>
+   ```
+7. 서버 준비 — Oracle 과 달리 **iptables 설정(§0.1 5번)은 필요 없다** (보안 그룹이 방화벽 역할):
+   ```bash
+   sudo apt update && sudo apt upgrade -y
+   # 메모리 여유용 swap 2GB (1GB 인스턴스는 필수, 2GB 도 권장)
+   sudo fallocate -l 2G /swapfile && sudo chmod 600 /swapfile
+   sudo mkswap /swapfile && sudo swapon /swapfile
+   echo '/swapfile none swap sw 0 0' | sudo tee -a /etc/fstab
+   ```
+   이후 §5.1 부터 그대로 (Java 21·nginx·certbot 은 Arm·x86 모두 apt 로 설치된다)
+8. 빌드(§4)는 **이 PC 에서** 하고 결과물만 `scp` 로 올린다 — 작은 서버에서 Gradle 빌드를 돌리면 메모리가 부족하다
+
+**쓰지 않을 것** (크레딧이 빨리 줄거나 무료 플랜에서 막힌다): NAT 게이트웨이, 로드밸런서(ALB), RDS, 연결 안 된 탄력적 IP, 쓰지 않는 EBS 스냅샷
+
+**정리할 때** (Oracle 로 옮긴 뒤): DuckDNS IP 를 새 서버로 바꾸고 동작 확인 → EC2 인스턴스 종료 → 탄력적 IP 릴리스 → 남은 볼륨·스냅샷 삭제 → Supabase 네트워크 제한의 IP 교체
 
 ## 1. 운영 구성 (권장)
 
@@ -135,10 +195,12 @@ curl -s http://127.0.0.1:8080/actuator/health    # {"status":"UP"}
 ### 5.3 프론트 + Nginx
 
 ```bash
-sudo cp -r frontend/dist/* /var/www/shared-ledger/
-sudo cp deploy/nginx.conf /etc/nginx/conf.d/shared-ledger.conf   # 도메인 수정
-sudo certbot --nginx -d ledger.example.com                        # HTTPS 인증서
+# 인증서는 먼저 받아 둔다 (§0.2 2번: certbot certonly --webroot + reload 훅)
+sudo cp -r frontend/dist/. /var/www/shared-ledger/
+sudo cp deploy/nginx.conf /etc/nginx/conf.d/shared-ledger.conf   # ledger.example.com → 실제 도메인
+sudo rm -f /etc/nginx/sites-enabled/default
 sudo nginx -t && sudo systemctl reload nginx
+sudo certbot renew --dry-run                                      # 자동 갱신 확인
 ```
 
 ### 5.4 배포 후 점검표
@@ -147,7 +209,7 @@ sudo nginx -t && sudo systemctl reload nginx
 |---|---|---|
 | HTTPS | 브라우저로 `https://ledger.example.com` | 로그인 화면, 인증서 정상 |
 | API | `curl https://ledger.example.com/api/v1/system/ping` | `"status":"ok"` |
-| Swagger 차단 | `curl -o /dev/null -w '%{http_code}' .../swagger-ui.html` | 404 |
+| Swagger 차단 | `curl .../swagger-ui.html`, `.../api/v3/api-docs` | 앞은 프론트 index.html(200, Nginx 가 `/api/` 밖은 백엔드로 보내지 않음), 뒤는 401 — Swagger 화면·JSON 이 나오지 않으면 정상 |
 | actuator 외부 차단 | `.../actuator/health` | 404 (서버 안에서만 확인) |
 | 백엔드 외부 노출 없음 | 외부에서 `http://<서버IP>:8080` | 접속 불가 |
 | 로그인 유지 | 로그인 → 새로고침 | 로그인 유지 (Refresh 쿠키 동작) |

@@ -5,13 +5,13 @@
  * - 법률 검토를 거친 문서가 아니다. 서비스 규모가 커지면 전문가 검토를 받는다
  */
 
-export const LEGAL_VERSION = '2026-11-10'
-export const LEGAL_EFFECTIVE_DATE = '2026년 11월 10일'
+export const LEGAL_VERSION = '2026-11-11'
+export const LEGAL_EFFECTIVE_DATE = '2026년 11월 11일'
 
-/** 개인정보 보호책임자·문의처 — 배포 전에 채운다 */
+/** 개인정보 보호책임자·문의처 */
 export const OPERATOR = {
-  name: '운영자 이름',
-  email: 'contact@example.com',
+  name: '이동찬',
+  email: 'qlrxhfldkwkd@gmail.com',
 }
 
 export interface LegalSection {
@@ -149,8 +149,8 @@ export const PRIVACY: LegalSection[] = [
       '서비스 운영을 위해 아래 회사의 서비스를 이용합니다. 이 회사들은 국외 법인이며, 서비스 제공에 필요한 범위에서 정보가 전송·보관됩니다.',
     ],
     items: [
-      'Supabase Inc.(미국) — 데이터베이스 보관. 저장 위치: 운영 시작 시 선택한 리전',
-      'Oracle Corporation(미국) — 서버 운영. 서버 위치: 운영 시작 시 선택한 리전',
+      'Supabase Inc.(미국) — 데이터베이스 보관. 저장 위치: 호주(시드니)',
+      'Amazon Web Services, Inc.(미국) — 서버 운영. 서버 위치: 호주(시드니)',
       'Google LLC(미국) — 비밀번호 재설정 메일 발송(Gmail). 전송 정보: 이메일, 닉네임',
     ],
   },
