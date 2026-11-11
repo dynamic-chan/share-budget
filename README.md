@@ -43,28 +43,89 @@
 
 ## 빠른 시작
 
-사전 요구: JDK 17 이상(빌드는 Gradle toolchain 으로 JDK 21 사용), Node.js 20.19+ / 22.12+, Supabase 프로젝트
+처음 받아서 내 PC에서 실행하기까지. 터미널 2개(백엔드·프론트)를 쓴다.
+
+### 준비물
+
+| 항목 | 버전 | 비고 |
+|---|---|---|
+| JDK | 21 권장 (17 이상이면 Gradle 실행 가능) | 빌드는 Gradle toolchain 으로 JDK 21 사용 |
+| Node.js | 20.19+ 또는 22.12+ | |
+| Supabase 프로젝트 | 무료 플랜 가능 | 테이블은 백엔드 첫 실행 때 Flyway 가 `ledger` 스키마에 만든다 ([DEVELOPMENT.md §2.1](docs/DEVELOPMENT.md)) |
+
+Docker 는 필요 없다.
+
+### 1. 받기
 
 ```bash
-# 1) 환경변수
-cp .env.example .env          # Supabase Session pooler 접속 정보 입력 (docs/DEVELOPMENT.md 2.1)
+git clone https://github.com/dynamic-chan/share-budget.git
+cd share-budget
+```
 
-# 2) Backend  → http://localhost:8080 , Swagger: /swagger-ui.html
+### 2. 환경변수 (`.env`, 프로젝트 루트)
+
+```bash
+cp .env.example .env
+```
+
+`.env` 에서 아래 4개만 채우면 된다. `.env` 는 git 에 올라가지 않는다.
+
+| 키 | 값 |
+|---|---|
+| `DB_URL` | Supabase → Connect → **Session pooler** 의 호스트로 `jdbc:postgresql://<호스트>:5432/postgres?sslmode=require` |
+| `DB_USERNAME` | `postgres.<project-ref>` |
+| `DB_PASSWORD` | Supabase DB 비밀번호 |
+| `JWT_SECRET` | 아래 명령으로 만든 값 (비어 있으면 백엔드가 기동하지 않는다) |
+
+```bash
+node -e "console.log(require('crypto').randomBytes(48).toString('base64'))"
+```
+
+메일(`MAIL_*`)은 비워 둬도 된다 — 개발 중에는 비밀번호 재설정 메일 대신 **백엔드 로그에 재설정 링크**가 찍힌다.
+
+### 3. 백엔드 실행 (터미널 1)
+
+```bash
 cd backend
-./gradlew bootRun             # Windows: gradlew.bat bootRun
+./gradlew bootRun        # Windows PowerShell·cmd: .\gradlew.bat bootRun
+```
 
-# 3) Frontend → http://localhost:5173
+`Started SharedLedgerApplication` 이 보이면 준비 완료 → http://localhost:8080/api/v1/system/ping 이 `"status":"ok"`.
+API 문서(Swagger): http://localhost:8080/swagger-ui.html
+
+### 4. 프론트 실행 (터미널 2, 프로젝트 루트에서)
+
+```bash
 cd frontend
-npm install
+npm install              # 처음 한 번
 npm run dev
 ```
 
-테스트
+### 5. 써 보기
+
+http://localhost:5173 을 연다.
+
+1. 로그인 전이라 **소개 랜딩**이 먼저 보인다 → "가계부 만들기"
+2. 회원가입(약관 동의 필수) → 개인 가계부가 자동으로 생기고 대시보드로 이동
+3. 사이드바(모바일은 상단) 가계부 스위처 → "새 공유 가계부" → 구성원 화면에서 초대 링크 만들기
+4. 다른 브라우저(또는 시크릿 창)에서 다른 계정으로 가입 후 초대 링크를 열어 참여 → 거래 등록·정산 확인
+
+### 자주 막히는 곳
+
+| 증상 | 확인 |
+|---|---|
+| `JWT_SECRET 환경변수가 설정되지 않았습니다` | `.env` 의 `JWT_SECRET` 이 비어 있음 (2단계) |
+| DB 연결 실패 / 타임아웃 | Supabase 무료 프로젝트가 7일 미사용으로 **일시정지** → 대시보드에서 Restore. `DB_URL` 이 Session pooler(5432) 인지 확인 |
+| `Port 8080 was already in use` | 이미 떠 있는 백엔드를 끄거나 `.env` 에 `SERVER_PORT=다른 포트` (프론트 프록시 대상도 `frontend/vite.config.ts` 에서 함께 변경) |
+| 화면은 뜨는데 로그인·가입이 실패 | 백엔드가 실행 중인지(3단계), 브라우저 개발자 도구 Network 탭에서 `/api` 요청 응답 확인 |
+| 비밀번호 재설정 메일이 안 옴 | 개발 중에는 정상 — 백엔드 터미널 로그의 `reset-password#token=` 링크를 연다 |
+
+### 테스트
 
 ```bash
-cd backend && ./gradlew test        # 외부 DB 없이 실행 (embedded PostgreSQL 17)
+cd backend && ./gradlew test                  # 외부 DB 없이 실행 (embedded PostgreSQL 17)
 cd frontend && npm run lint && npm run build
-node e2e/run.mjs                    # 실제 서버 대상 E2E (서버 실행 중일 때)
+node e2e/run.mjs                              # 프로젝트 루트에서, 백엔드·프론트 실행 중일 때 (운영 DB 대상 금지)
 ```
 
 ## 문서
@@ -73,4 +134,4 @@ node e2e/run.mjs                    # 실제 서버 대상 E2E (서버 실행 �
 - [DB 상세 설계](docs/DATABASE.md) · [ERD](docs/ERD.md)
 - [API 설계](docs/API.md)
 - [아키텍처·개발 환경·구현 계획](docs/DEVELOPMENT.md)
-- [배포 가이드](docs/DEPLOYMENT.md) · 설정 예시 [deploy/](deploy)
+- [배포 가이드](docs/DEPLOYMENT.md) · [배포 전 직접 할 일](docs/DEPLOY-CHECKLIST.md) · 설정 예시 [deploy/](deploy)
