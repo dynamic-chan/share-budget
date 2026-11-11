@@ -47,6 +47,7 @@
 - 비밀번호 BCrypt, Refresh Token은 SHA-256 해시로 저장
 - 로그인 무차별 대입 방어(D-29): 계정 잠금은 `LoginAttemptService`, IP 제한은 `AuthRateLimitFilter`. 429 는 `TooManyRequestsException`(Retry-After). 새 인증 API 를 추가하면 IP 제한 규칙도 추가
 - 메일은 `MailService`(표준 SMTP)로만 보낸다. 비밀값이 든 메일(재설정 링크)은 커밋 후 비동기(`@TransactionalEventListener` + `@Async`)로 보내 응답 시간에 가입 여부가 드러나지 않게 한다 (D-31)
+- 설치형 웹앱(D-33): 서비스 워커 `public/sw.js` 는 캐시·fetch 핸들러를 두지 않는다(가계부 데이터를 기기에 남기지 않음). 앱 이름·아이콘을 바꾸면 `manifest.webmanifest`·`public/icons/`·`index.html` 메타를 함께
 - 약관·개인정보처리방침 내용을 바꾸면 `legalContent.ts` 의 `LEGAL_VERSION` 과 백엔드 `LegalTerms.CURRENT_VERSION` 을 함께 올린다 (D-32)
 - 인증 주체는 컨트롤러에서 `@CurrentUser AuthUser me` 로 받는다. 탈퇴 사용자 차단은 `UserReader.getActiveUser()` 사용
 - 현재 시각은 `Clock` 빈으로 주입(`Instant.now()` 직접 호출 금지) — 테스트는 `MutableClock` 으로 시간 이동

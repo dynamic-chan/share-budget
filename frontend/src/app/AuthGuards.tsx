@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
 import { Navigate, Outlet, useLocation, useSearchParams } from 'react-router'
 import { FullScreenLoader } from '@/components/ui/FullScreenLoader'
+import { isInstalledApp } from '@/lib/pwa'
 import { safeRedirect } from '@/lib/validation'
 import { useAuthStore } from '@/stores/authStore'
 
@@ -21,6 +22,7 @@ function GoToLanding() {
 /**
  * 로그인이 필요한 화면. 비로그인이면 로그인 화면으로 보내고, 로그인 후 원래 화면으로 돌아온다.
  * 단, 비로그인으로 첫 화면(`/`)에 오면 서비스 소개 랜딩 페이지를 보여준다.
+ * 설치한 앱(PWA)으로 열었을 때는 이미 서비스를 아는 사람이므로 랜딩을 건너뛰고 로그인 화면으로 간다.
  */
 export function RequireAuth() {
   const status = useAuthStore((s) => s.status)
@@ -28,7 +30,7 @@ export function RequireAuth() {
 
   if (status === 'unknown') return <FullScreenLoader label="로그인 정보를 확인하고 있어요" />
   if (status === 'anonymous') {
-    if (location.pathname === '/' && !location.search) return <GoToLanding />
+    if (location.pathname === '/' && !location.search && !isInstalledApp()) return <GoToLanding />
     const redirect = encodeURIComponent(location.pathname + location.search)
     return <Navigate to={`/login?redirect=${redirect}`} replace />
   }

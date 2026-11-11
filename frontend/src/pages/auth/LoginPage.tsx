@@ -7,7 +7,9 @@ import { applySession } from '@/api/session'
 import { AuthLayout } from '@/components/layout/AuthLayout'
 import { Button } from '@/components/ui/Button'
 import { FormAlert } from '@/components/ui/FormAlert'
+import { Icon } from '@/components/ui/Icon'
 import { TextField } from '@/components/ui/TextField'
+import { useInstallApp } from '@/features/pwa/useInstallApp'
 import { compactErrors, validateEmail } from '@/lib/validation'
 
 type Field = 'email' | 'password'
@@ -90,6 +92,26 @@ export function LoginPage() {
           {login.isPending ? '로그인 중…' : '로그인'}
         </Button>
       </form>
+      <InstallAppLink />
     </AuthLayout>
+  )
+}
+
+/** 로그인 화면 아래 "앱으로 설치하기" (D-33). 설치할 수 없거나 이미 앱이면 보이지 않는다 */
+function InstallAppLink() {
+  const { mode, start, guideDialog } = useInstallApp()
+  if (!mode) return null
+  return (
+    <div className="mt-4 text-center">
+      <button
+        type="button"
+        onClick={start}
+        className="inline-flex h-11 items-center gap-1.5 px-2 text-sm font-medium text-ink-muted underline-offset-4 hover:text-ink hover:underline"
+      >
+        <Icon name="download" size={16} />
+        앱으로 설치하기
+      </button>
+      {guideDialog}
+    </div>
   )
 }

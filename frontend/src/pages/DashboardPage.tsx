@@ -10,6 +10,7 @@ import { ButtonLink } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
 import { MonthNavigator } from '@/components/ui/MonthNavigator'
 import { EmptyState, ErrorState, LoadingState } from '@/components/ui/StateViews'
+import { InstallBanner } from '@/features/pwa/InstallBanner'
 import { cn } from '@/lib/cn'
 import { isValidMonth, thisMonth, formatDay } from '@/lib/date'
 import { useAuthStore } from '@/stores/authStore'
@@ -28,6 +29,7 @@ export function DashboardPage() {
   return (
     <>
       <PageHeader title={nickname ? `${nickname}님의 가계부` : '홈'} description="가계부마다 따로 집계해요. 서로 다른 가계부 금액은 합치지 않아요." />
+      <InstallBanner />
       <div className="mb-4">
         <MonthNavigator month={month} onChange={(m) => setParams({ month: m }, { replace: true })} />
       </div>

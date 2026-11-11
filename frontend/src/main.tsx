@@ -1,7 +1,11 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { App } from './app/App'
+import { listenInstallPrompt, registerServiceWorker } from './lib/pwa'
 import './styles/index.css'
+
+registerServiceWorker()
+listenInstallPrompt()
 
 const root = document.getElementById('root')
 if (!root) {

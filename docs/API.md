@@ -206,7 +206,7 @@
 
 | # | 화면 | 프론트 라우트 | 주요 API |
 |---|---|---|---|
-| 0 | 소개 랜딩 (정적) | `/landing/index.html` — 비로그인으로 `/` 접근 시 이동 | 없음 |
+| 0 | 소개 랜딩 (정적) | `/landing/index.html` — 비로그인으로 `/` 접근 시 이동 (설치한 앱으로 열면 건너뛰고 `/login`, D-33) | 없음 |
 | 1 | 로그인 | `/login` | POST /auth/login |
 | 2 | 회원가입 | `/signup` (약관 동의 필수) | GET /auth/email-availability, POST /auth/signup |
 | + | 비밀번호 재설정 요청 | `/forgot-password` | POST /auth/password-reset/request |

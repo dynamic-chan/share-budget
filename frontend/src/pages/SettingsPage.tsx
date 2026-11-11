@@ -10,8 +10,10 @@ import { PageHeader } from '@/components/layout/PageHeader'
 import { Button } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
 import { FormAlert } from '@/components/ui/FormAlert'
+import { Icon } from '@/components/ui/Icon'
 import { TextField } from '@/components/ui/TextField'
 import { useLogout } from '@/features/auth/useLogout'
+import { useInstallApp } from '@/features/pwa/useInstallApp'
 import { compactErrors, PASSWORD_HINT, validateNickname, validatePassword } from '@/lib/validation'
 import { useAuthStore } from '@/stores/authStore'
 
@@ -22,6 +24,7 @@ export function SettingsPage() {
       <div className="grid gap-4 lg:grid-cols-2">
         <ProfileSection />
         <AppearanceSection />
+        <InstallSection />
         <PasswordSection />
         <AccountSection />
       </div>
@@ -112,6 +115,32 @@ function AppearanceSection() {
         {(settings.data?.theme ?? theme) === 'SYSTEM' ? '기기의 라이트·다크 설정을 따라요.' : '이 계정으로 로그인한 모든 기기에 적용돼요.'}
       </p>
       {save.isError && <div className="mt-3"><FormAlert>{toApiError(save.error).message}</FormAlert></div>}
+    </Card>
+  )
+}
+
+/** 앱 설치 (D-33). 대시보드 안내 띠를 닫았어도 여기서는 언제든 설치할 수 있다 */
+function InstallSection() {
+  const { mode, alreadyInstalled, start, guideDialog } = useInstallApp()
+
+  return (
+    <Card title="앱 설치">
+      {alreadyInstalled ? (
+        <p className="text-sm text-ink-muted">이미 앱으로 쓰고 있어요.</p>
+      ) : mode ? (
+        <>
+          <p className="text-sm text-ink-muted">홈 화면에 아이콘을 만들어 주소창 없이 앱처럼 열 수 있어요.</p>
+          <Button onClick={start} className="mt-4">
+            <Icon name="download" size={18} />
+            앱으로 설치하기
+          </Button>
+        </>
+      ) : (
+        <p className="text-sm text-ink-muted">
+          이 브라우저에서는 설치할 수 없어요. 안드로이드는 크롬, 아이폰은 Safari로 열면 설치할 수 있어요.
+        </p>
+      )}
+      {guideDialog}
     </Card>
   )
 }

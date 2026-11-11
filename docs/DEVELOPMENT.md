@@ -113,6 +113,28 @@ node $S/scripts/perf.mjs frontend/public/landing/index.html --profile .taste-ski
 
   `consistency.mjs` 는 페이지 폴더에도 `.taste-skill/` 을 만든다 — 커밋 전에 지운다(`.gitignore` 로 제외되어 있음). 2026-11-10 기준: gate PASS(면제 1건: 한글 제목에 맞지 않는 hero-lines 스트레스 테스트), 5개 화면 폭 FAIL 0건, perf 는 한글 웹폰트 용량(약 434KB)만 FAIL — 앱과 서체를 통일하기 위해 유지(D-30)
 
+### 1.5 설치형 웹앱 PWA (D-33, 2026-11-11)
+
+스토어 앱 없이 휴대폰 홈 화면에 설치해 주소창 없는 전체 화면으로 쓴다.
+
+| 파일 | 역할 |
+|---|---|
+| `public/manifest.webmanifest` | 앱 이름·아이콘·`start_url: /`·`display: standalone`·색(`#f3f3f3` = 라이트 canvas) |
+| `public/icons/` | `icon-192`, `icon-512`(둥근 모서리, any), `icon-maskable-512`(꽉 찬 사각, 안드로이드 모양 자르기용), `apple-touch-icon`(180, 아이폰 홈 화면) — `favicon.svg` 로 그렸다 |
+| `public/sw.js` | 설치 조건용 최소 서비스 워커. **캐시·fetch 핸들러 없음** — 데이터를 기기에 남기지 않는다. 캐시를 넣으려면 D-33 변경(사용자 확인)이 먼저 |
+| `src/lib/pwa.ts` | `registerServiceWorker()`(운영 빌드에서만), `isInstalledApp()` |
+| `index.html`, `public/landing/index.html` | manifest·apple-touch-icon 링크 — 랜딩에서 설치해도 앱(`/`)으로 열린다 |
+
+- 설치한 앱으로 열면 비로그인이어도 랜딩 대신 로그인 화면(`AuthGuards.tsx`의 `isInstalledApp()`)
+- **설치 버튼** (`features/pwa/`): 대시보드 상단 안내 띠(`InstallBanner`, 닫으면 그 기기에서 다시 안 뜸 — `installStore.bannerDismissed`), 설정의 "앱 설치" 카드, 로그인 화면 아래 "앱으로 설치하기". 셋 다 `useInstallApp()` 하나로 동작한다
+    - 크롬·삼성 인터넷·엣지: `beforeinstallprompt` 를 앱 시작 때(`listenInstallPrompt`) 받아 두었다가 버튼에서 브라우저 설치 창을 띄운다
+    - 아이폰: 설치 창이 없어 "공유 → 홈 화면에 추가" 안내 창(`InstallGuideDialog`)
+    - 카카오톡·네이버 등 앱 안 브라우저(UA 의 `KAKAOTALK`, `; wv)` 등): "다른 브라우저로 열기" 안내 + 주소 복사
+    - 이미 설치한 앱으로 열었거나 설치할 수 없는 브라우저면 안내 띠·로그인 링크는 숨기고, 설정 카드만 이유를 안내한다
+    - 화면 점검 시 헤드리스 크롬은 실제로 `beforeinstallprompt` 를 보내므로, 아이폰·인앱 안내를 보려면 그 이벤트를 막고 UA 를 바꿔서 본다
+- 아이폰은 Safari → 공유 → "홈 화면에 추가"로만 설치되고, 설치한 앱은 Safari 와 쿠키를 공유하지 않아 처음 한 번 다시 로그인한다
+- 점검: 운영 빌드(`npm run build && npx vite preview`)를 크롬으로 열어 DevTools → Application → Manifest 의 "Installability" 오류가 없는지 본다 (CDP `Page.getInstallabilityErrors` 가 빈 배열)
+
 ## 2. 개발 환경
 
 | 도구 | 버전 | 비고 |
