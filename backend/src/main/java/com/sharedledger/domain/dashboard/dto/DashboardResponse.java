@@ -21,10 +21,14 @@ public record DashboardResponse(YearMonth month, PersonalArea personal, List<Sha
                                List<CategoryStat> topCategories) {
     }
 
-    /** 공유 가계부 하나: 공유 거래 기준 합계 + 내 결제액·부담액 */
+    /**
+     * 공유 가계부 하나: 공유 거래 기준 합계 + 내 결제액·부담액.
+     * myPrivateIncome/Expense = 합계에서 빠진 내 '나만 보기' 거래 (본인에게만 내려가는 안내용 값, D-28)
+     */
     public record SharedBookCard(Long bookId, String name, String color, long memberCount,
                                  BigDecimal income, BigDecimal expense, BigDecimal net,
-                                 BigDecimal myPaid, BigDecimal myBurden) {
+                                 BigDecimal myPaid, BigDecimal myBurden,
+                                 BigDecimal myPrivateIncome, BigDecimal myPrivateExpense) {
     }
 
     /** 최근 거래 (내가 볼 수 있는 거래, 가계부 이름 포함) */

@@ -12,10 +12,12 @@ import { MonthNavigator } from '@/components/ui/MonthNavigator'
 import { EmptyState, ErrorState, LoadingState } from '@/components/ui/StateViews'
 import { useScopedBook } from '@/features/books/hooks'
 import { useCalendar } from '@/features/transactions/hooks'
+import { PrivateSumNote } from '@/features/transactions/PrivateSumNote'
 import { TransactionRow } from '@/features/transactions/TransactionRow'
 import { cn } from '@/lib/cn'
 import { daysInMonth, firstWeekday, formatDay, isValidDate, isValidMonth, thisMonth, todayISO, WEEKDAYS } from '@/lib/date'
-import { formatCompact } from '@/lib/format'
+import { fitFontVar } from '@/lib/fitText'
+import { formatNumber } from '@/lib/format'
 import { queryKeys } from '@/lib/queryKeys'
 
 /** 월별 달력 (/books/:bookId/calendar?month=YYYY-MM&date=YYYY-MM-DD) */
@@ -47,15 +49,19 @@ export function CalendarPage() {
 
       {calendar.data && (
         <div className="mb-4 grid grid-cols-3 gap-2">
-          <SummaryTile label="수입" value={<Amount value={calendar.data.income} type="INCOME" />} />
-          <SummaryTile label="지출" value={<Amount value={calendar.data.expense} type="EXPENSE" />} />
-          <SummaryTile label="수지" value={<Amount value={calendar.data.net} net />} />
+          <SummaryTile label="수입" value={<Amount value={calendar.data.income} type="INCOME" fit />} />
+          <SummaryTile label="지출" value={<Amount value={calendar.data.expense} type="EXPENSE" fit />} />
+          <SummaryTile label="합계" value={<Amount value={calendar.data.net} net fit />} />
         </div>
       )}
+      {calendar.data && (
+        <PrivateSumNote income={calendar.data.privateIncome} expense={calendar.data.privateExpense} mode="included" className="-mt-2 mb-4 px-1" />
+      )}
 
-      <Card className="p-2 sm:p-4">
+      {/* 휴대폰에서는 칸을 최대한 넓혀 금액 글자를 키운다 (Card 기본 여백 대신 직접 지정) */}
+      <section className="rounded-card bg-surface px-1 py-2 shadow-card ring-1 ring-line sm:p-4">
         {calendar.isError && <ErrorState message={toApiError(calendar.error).message} onRetry={() => void calendar.refetch()} />}
-        <div role="grid" aria-label="월별 달력" className="grid grid-cols-7 gap-1">
+        <div role="grid" aria-label="월별 달력" className="grid grid-cols-7 gap-0.5 sm:gap-1">
           {WEEKDAYS.map((w, i) => (
             <div
               key={w}
@@ -78,29 +84,45 @@ export function CalendarPage() {
                 aria-label={`${formatDay(date)}${sum ? `, 수입 ${sum.income}원, 지출 ${sum.expense}원` : ''}`}
                 onClick={() => select(date)}
                 className={cn(
-                  'flex min-h-16 flex-col items-stretch rounded-lg p-1 text-left transition-colors sm:min-h-20 sm:p-1.5',
+                  // @container: 칸 너비를 기준으로 금액 글자 크기를 맞춘다 (DayAmount)
+                  '@container flex min-h-16 min-w-0 flex-col items-stretch rounded-lg px-px py-1 text-left transition-colors sm:min-h-20 sm:p-1.5',
                   isSelected ? 'bg-accent-soft ring-2 ring-accent-strong' : 'hover:bg-canvas',
                 )}
               >
-                <span className={cn('text-xs font-semibold', date === today && 'grid size-5 place-items-center rounded-full bg-accent text-on-accent')}>
+                <span className={cn('ml-0.5 text-xs font-semibold sm:ml-0', date === today && 'grid size-5 place-items-center rounded-full bg-accent text-on-accent')}>
                   {Number(date.slice(8))}
                 </span>
-                {sum && sum.income > 0 && (
-                  <span className="mt-auto truncate text-[10px] font-medium text-income tabular-nums sm:text-xs">+{formatCompact(sum.income)}</span>
-                )}
+                {sum && sum.income > 0 && <DayAmount text={`+${formatNumber(sum.income)}`} className="mt-auto text-income" />}
                 {sum && sum.expense > 0 && (
-                  <span className={cn('truncate text-[10px] font-medium text-expense tabular-nums sm:text-xs', !(sum.income > 0) && 'mt-auto')}>
-                    −{formatCompact(sum.expense)}
-                  </span>
+                  <DayAmount text={`−${formatNumber(sum.expense)}`} className={cn('text-expense', !(sum.income > 0) && 'mt-auto')} />
                 )}
               </button>
             )
           })}
         </div>
-      </Card>
+      </section>
 
       <DayTransactions bookId={book.id} date={selected} shared={book.type === 'SHARED'} />
     </>
+  )
+}
+
+/**
+ * 달력 칸의 금액 — 줄임 표기(1.3만) 없이 숫자 그대로 보여 주고, 칸보다 길면 잘리지 않게 글자 크기를 줄인다 (lib/fitText).
+ * 상한: 휴대폰 11px, 그 이상 13px.
+ */
+function DayAmount({ text, className }: { text: string; className?: string }) {
+  return (
+    <span
+      style={fitFontVar(text)}
+      className={cn(
+        'block overflow-hidden whitespace-nowrap font-num leading-tight font-semibold tracking-tight tabular-nums',
+        'text-[length:min(0.6875rem,var(--fit))] sm:text-[length:min(0.8125rem,var(--fit))]',
+        className,
+      )}
+    >
+      {text}
+    </span>
   )
 }
 
@@ -108,7 +130,7 @@ function SummaryTile({ label, value }: { label: string; value: ReactNode }) {
   return (
     <div className="rounded-xl bg-surface px-3 py-2.5 ring-1 ring-line/70">
       <p className="text-xs text-ink-muted">{label}</p>
-      <p className="mt-0.5 truncate text-sm sm:text-base">{value}</p>
+      <div className="@container mt-0.5 text-sm sm:text-base">{value}</div>
     </div>
   )
 }

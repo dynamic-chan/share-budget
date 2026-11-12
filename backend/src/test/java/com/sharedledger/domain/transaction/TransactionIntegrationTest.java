@@ -80,9 +80,12 @@ class TransactionIntegrationTest {
                     .andExpect(status().isNotFound())
                     .andExpect(jsonPath("$.error.code").value("TRANSACTION_NOT_FOUND"));
             api.get(admin, "/api/v1/books/{id}/calendar?month=2026-11", bookId)
-                    .andExpect(jsonPath("$.data.expense").value(30000));
+                    .andExpect(jsonPath("$.data.expense").value(30000))
+                    .andExpect(jsonPath("$.data.privateExpense").value(0));
             api.get(member, "/api/v1/books/{id}/calendar?month=2026-11", bookId)
-                    .andExpect(jsonPath("$.data.expense").value(80000));
+                    .andExpect(jsonPath("$.data.expense").value(80000))
+                    .andExpect(jsonPath("$.data.privateExpense").value(50000))
+                    .andExpect(jsonPath("$.data.privateIncome").value(0));
             // 수정·삭제 시도도 존재를 숨긴다
             api.delete(admin, txUrl + "/{id}", privateTx).andExpect(status().isNotFound());
         }
@@ -309,7 +312,9 @@ class TransactionIntegrationTest {
                     .andExpect(jsonPath("$.data.days[0].expense").value(15000))
                     .andExpect(jsonPath("$.data.days[0].income").value(0))
                     .andExpect(jsonPath("$.data.income").value(100000))
-                    .andExpect(jsonPath("$.data.net").value(85000));
+                    .andExpect(jsonPath("$.data.net").value(85000))
+                    .andExpect(jsonPath("$.data.privateIncome").value(0))
+                    .andExpect(jsonPath("$.data.privateExpense").value(0));
         }
     }
 

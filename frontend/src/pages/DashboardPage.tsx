@@ -11,6 +11,7 @@ import { Card } from '@/components/ui/Card'
 import { MonthNavigator } from '@/components/ui/MonthNavigator'
 import { EmptyState, ErrorState, LoadingState } from '@/components/ui/StateViews'
 import { InstallBanner } from '@/features/pwa/InstallBanner'
+import { PrivateSumNote } from '@/features/transactions/PrivateSumNote'
 import { cn } from '@/lib/cn'
 import { isValidMonth, thisMonth, formatDay } from '@/lib/date'
 import { useAuthStore } from '@/stores/authStore'
@@ -102,6 +103,7 @@ function DashboardBody({ data, month }: { data: Dashboard; month: string }) {
                     <span>내가 결제 <strong className="font-semibold text-ink tabular-nums">{b.myPaid.toLocaleString('ko-KR')}원</strong></span>
                     <span>내 부담 <strong className="font-semibold text-ink tabular-nums">{b.myBurden.toLocaleString('ko-KR')}원</strong></span>
                   </p>
+                  <PrivateSumNote income={b.myPrivateIncome} expense={b.myPrivateExpense} mode="excluded" className="mt-2" />
                 </Link>
               </li>
             ))}
@@ -148,7 +150,7 @@ function TotalsRow({ income, expense, net, compact }: { income: number; expense:
     <dl className="grid grid-cols-3 gap-2">
       <div><dt className="text-xs text-ink-muted">수입</dt><dd><Amount value={income} type="INCOME" className={size} /></dd></div>
       <div><dt className="text-xs text-ink-muted">지출</dt><dd><Amount value={expense} type="EXPENSE" className={size} /></dd></div>
-      <div><dt className="text-xs text-ink-muted">수지</dt><dd><Amount value={net} net className={size} /></dd></div>
+      <div><dt className="text-xs text-ink-muted">합계</dt><dd><Amount value={net} net className={size} /></dd></div>
     </dl>
   )
 }

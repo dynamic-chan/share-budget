@@ -142,7 +142,7 @@
 | ✅ | GET | /books/{bookId}/transactions/{txId} | 👥 | 상세(PRIVATE는 작성자만, 그 외 404). `editable`, `locked`, `version` 포함 |
 | ✅ | PUT | /books/{bookId}/transactions/{txId} | 👥 | 수정(작성자 또는 BOOK 거래의 ADMIN, D-08 / 정산 잠금 409 D-05 / `version` 불일치 409). 공개 범위는 작성자만 변경 |
 | ✅ | DELETE | /books/{bookId}/transactions/{txId} | 👥 | 삭제(소프트) |
-| ✅ | GET | /books/{bookId}/calendar?month=YYYY-MM | 👥 | 일자별 수입·지출 합계 + 월 합계 (요청자가 볼 수 있는 거래 기준) |
+| ✅ | GET | /books/{bookId}/calendar?month=YYYY-MM | 👥 | 일자별 수입·지출 합계 + 월 합계 (요청자가 볼 수 있는 거래 기준). `privateIncome`·`privateExpense` = 그중 내 PRIVATE 거래 금액(공유 가계부만, 통계·대시보드에는 빠진다는 안내용, D-28) |
 | ✅ | GET | /books/{bookId}/summary?from=&to= | 👥 | 기간 수입·지출 합계 |
 
 거래 등록 요청 예시
@@ -187,7 +187,7 @@
 ### 4.11 대시보드 (F12)
 | 상태 | 메서드 | 경로 | 권한 | 설명 |
 |---|---|---|---|---|
-| ✅ | GET | /dashboard?month= | 👤 | `personal{income,expense,net}`, `sharedBooks[{bookId,name,income,expense,net,myBurden}]`, `recentTransactions`, `topCategories` — **합산 잔액 필드 없음**(D-18) |
+| ✅ | GET | /dashboard?month= | 👤 | `personal{income,expense,net}`, `sharedBooks[{bookId,name,income,expense,net,myPaid,myBurden,myPrivateIncome,myPrivateExpense}]` (myPrivate* = 합계에서 빠진 내 PRIVATE 거래, 본인 안내용), `recentTransactions`, `topCategories` — **합산 잔액 필드 없음**(D-18) |
 
 ### 4.12 정산 (F07)
 | 상태 | 메서드 | 경로 | 권한 | 설명 |

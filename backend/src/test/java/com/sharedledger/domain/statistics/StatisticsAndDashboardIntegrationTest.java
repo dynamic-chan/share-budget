@@ -134,6 +134,8 @@ class StatisticsAndDashboardIntegrationTest {
                 .andExpect(jsonPath("$.data.sharedBooks[0].expense").value(16000))
                 .andExpect(jsonPath("$.data.sharedBooks[0].memberCount").value(2))
                 .andExpect(jsonPath("$.data.sharedBooks[0].myPaid").value(10000))
+                .andExpect(jsonPath("$.data.sharedBooks[0].myPrivateIncome").value(0))
+                .andExpect(jsonPath("$.data.sharedBooks[0].myPrivateExpense").value(0))
                 .andExpect(jsonPath("$.data.sharedBooks[0].myBurden").value(8000))
                 .andExpect(jsonPath("$.data.totalBalance").doesNotExist())
                 .andExpect(jsonPath("$.data.total").doesNotExist());
@@ -146,6 +148,20 @@ class StatisticsAndDashboardIntegrationTest {
         api.get(b, "/api/v1/dashboard?month=2026-11")
                 .andExpect(jsonPath("$.data.recentTransactions[*].amount").value(hasItem(50000)))
                 .andExpect(jsonPath("$.data.sharedBooks[0].myBurden").value(8000));
+    }
+
+    @Test
+    void 공유_카드는_빠진_내_PRIVATE_금액을_본인에게만_따로_알려준다() throws Exception {
+        // B 의 PRIVATE 50,000 은 공유 합계(16,000)에 없고, B 에게만 안내용 값으로 내려간다
+        api.get(b, "/api/v1/dashboard?month=2026-11")
+                .andExpect(jsonPath("$.data.sharedBooks[0].expense").value(16000))
+                .andExpect(jsonPath("$.data.sharedBooks[0].myPrivateExpense").value(50000))
+                .andExpect(jsonPath("$.data.sharedBooks[0].myPrivateIncome").value(0));
+        api.get(a, "/api/v1/dashboard?month=2026-11")
+                .andExpect(jsonPath("$.data.sharedBooks[0].myPrivateExpense").value(0));
+        // 다른 달은 0
+        api.get(b, "/api/v1/dashboard?month=2026-10")
+                .andExpect(jsonPath("$.data.sharedBooks[0].myPrivateExpense").value(0));
     }
 
     private void post(TestUser user, String url, Map<String, Object> body) throws Exception {

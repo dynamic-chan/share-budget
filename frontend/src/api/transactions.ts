@@ -107,6 +107,9 @@ export interface CalendarData {
   income: number
   expense: number
   net: number
+  /** 위 합계에 들어간 내 ‘나만 보기’ 거래 (공유 가계부만, 통계·홈에는 빠짐) */
+  privateIncome: number
+  privateExpense: number
 }
 
 const base = (bookId: number) => `/books/${bookId}`

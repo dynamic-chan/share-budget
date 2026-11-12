@@ -125,9 +125,12 @@ public final class TransactionDtos {
     public record DailySum(LocalDate date, BigDecimal income, BigDecimal expense) {
     }
 
-    /** 월별 달력: 일자별 합계 + 월 합계. net = 수입 − 지출 (이 가계부 안에서만의 수지) */
+    /**
+     * 월별 달력: 일자별 합계 + 월 합계 (요청자가 볼 수 있는 거래 = 공유 + 내 PRIVATE). net = 수입 − 지출 (이 가계부 안에서만의 합계).
+     * privateIncome/Expense = 그중 내 PRIVATE 거래 금액 — 통계·대시보드에는 빠진다는 안내용 (공유 가계부만, 개인은 0)
+     */
     public record CalendarResponse(YearMonth month, List<DailySum> days, BigDecimal income, BigDecimal expense,
-                                   BigDecimal net) {
+                                   BigDecimal net, BigDecimal privateIncome, BigDecimal privateExpense) {
     }
 
     public record SummaryResponse(LocalDate from, LocalDate to, BigDecimal income, BigDecimal expense, BigDecimal net) {

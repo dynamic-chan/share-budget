@@ -49,7 +49,7 @@ function MonthlyCard({ bookId, month }: { bookId: number; month: string }) {
           <CompareRow label="수입" type="INCOME" data={q.data} />
           <CompareRow label="지출" type="EXPENSE" data={q.data} />
           <div className="flex items-center justify-between py-3">
-            <dt className="text-sm text-ink-muted">수지</dt>
+            <dt className="text-sm text-ink-muted">합계</dt>
             <dd><Amount value={q.data.current.net} net className="text-lg" /></dd>
           </div>
         </dl>

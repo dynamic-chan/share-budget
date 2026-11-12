@@ -61,6 +61,8 @@ public class DashboardService {
 
         Map<Long, List<BookTypeSum>> sums = statisticsRepository.sumByBookAndType(bookIds, userId, from, to).stream()
                 .collect(Collectors.groupingBy(BookTypeSum::bookId));
+        Map<Long, List<BookTypeSum>> myPrivate = statisticsRepository.myPrivateByBookAndType(bookIds, userId, from, to).stream()
+                .collect(Collectors.groupingBy(BookTypeSum::bookId));
         Map<Long, BigDecimal> myBurden = statisticsRepository.myBurdenByBook(bookIds, userId, from, to).stream()
                 .collect(Collectors.toMap(StatisticsRepository.BookUserSum::bookId, StatisticsRepository.BookUserSum::total));
         Map<Long, Long> memberCounts = bookMemberRepository.countActiveByBookIds(bookIds).stream()
@@ -71,7 +73,7 @@ public class DashboardService {
                 .map(b -> personalArea(b, sums, userId, target))
                 .orElse(null);
         List<SharedBookCard> shared = books.stream().filter(Book::isShared)
-                .map(b -> sharedCard(b, sums, myBurden, memberCounts, userId, from, to))
+                .map(b -> sharedCard(b, sums, myPrivate, myBurden, memberCounts, userId, from, to))
                 .toList();
 
         return new DashboardResponse(target, personal, shared, recent(bookIds, userId));
@@ -86,16 +88,19 @@ public class DashboardService {
         return new PersonalArea(book.getId(), book.getName(), income, expense, income.subtract(expense), top);
     }
 
-    private SharedBookCard sharedCard(Book book, Map<Long, List<BookTypeSum>> sums, Map<Long, BigDecimal> myBurden,
+    private SharedBookCard sharedCard(Book book, Map<Long, List<BookTypeSum>> sums, Map<Long, List<BookTypeSum>> myPrivate,
+                                      Map<Long, BigDecimal> myBurden,
                                       Map<Long, Long> memberCounts, Long userId, LocalDate from, LocalDate to) {
         List<BookTypeSum> s = sums.getOrDefault(book.getId(), List.of());
         BigDecimal income = sum(s, TransactionType.INCOME);
         BigDecimal expense = sum(s, TransactionType.EXPENSE);
+        List<BookTypeSum> mine = myPrivate.getOrDefault(book.getId(), List.of());
         BigDecimal myPaid = statisticsRepository.paidByUser(book.getId(), userId, from, to).stream()
                 .filter(u -> u.userId().equals(userId)).map(StatisticsRepository.UserSum::total)
                 .findFirst().orElse(BigDecimal.ZERO);
         return new SharedBookCard(book.getId(), book.getName(), book.getColor(), memberCounts.getOrDefault(book.getId(), 0L),
-                income, expense, income.subtract(expense), myPaid, myBurden.getOrDefault(book.getId(), BigDecimal.ZERO));
+                income, expense, income.subtract(expense), myPaid, myBurden.getOrDefault(book.getId(), BigDecimal.ZERO),
+                sum(mine, TransactionType.INCOME), sum(mine, TransactionType.EXPENSE));
     }
 
     /** 내가 볼 수 있는 거래(공유 + 내 PRIVATE) 중 최근 등록순 */

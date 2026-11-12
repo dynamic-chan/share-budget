@@ -61,6 +61,27 @@ public class StatisticsRepository {
                 .getResultList();
     }
 
+    /**
+     * 공유 가계부에 내가 남긴 PRIVATE 거래의 가계부별 × 유형별 합계.
+     * SCOPE(공유 통계)에서 빠진 금액을 <b>작성자 본인에게만</b> 안내하기 위한 값이다 (D-28). 통계 합계에 더하지 않는다.
+     */
+    public List<BookTypeSum> myPrivateByBookAndType(Collection<Long> bookIds, Long userId, LocalDate from, LocalDate to) {
+        return em.createQuery("""
+                        select new com.sharedledger.domain.statistics.repository.StatisticsRepository$BookTypeSum(
+                            t.book.id, t.type, sum(t.amount))
+                        from Transaction t
+                        where t.book.id in :bookIds and t.transactionDate between :from and :to
+                          and t.deletedAt is null
+                          and t.book.type = com.sharedledger.domain.book.entity.BookType.SHARED
+                          and t.visibility = com.sharedledger.domain.transaction.entity.Visibility.PRIVATE
+                          and t.author.id = :userId
+                        group by t.book.id, t.type
+                        """, BookTypeSum.class)
+                .setParameter("bookIds", bookIds).setParameter("userId", userId)
+                .setParameter("from", from).setParameter("to", to)
+                .getResultList();
+    }
+
     /** 카테고리별 합계 (미분류는 categoryId null) */
     public List<CategorySum> sumByCategory(Long bookId, Long userId, TransactionType type, LocalDate from, LocalDate to) {
         return em.createQuery("""

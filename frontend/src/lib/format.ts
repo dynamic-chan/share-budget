@@ -17,6 +17,11 @@ export function formatSignedAmount(value: number | string, type: TransactionType
   return `${sign}${formatAmount(Math.abs(toNumber(value)))}`
 }
 
+/** 12345 → "12,345" (단위 없이 숫자만 — 달력 칸처럼 좁은 곳) */
+export function formatNumber(value: number | string): string {
+  return wonFormatter.format(toNumber(value))
+}
+
 const compactFormatter = new Intl.NumberFormat('ko-KR', { notation: 'compact', maximumFractionDigits: 1 })
 
 /** 달력 칸처럼 좁은 곳: 12,500 → "1.3만" */

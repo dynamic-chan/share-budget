@@ -28,6 +28,8 @@ import com.sharedledger.domain.category.entity.Category;
 import com.sharedledger.domain.category.service.CategoryService;
 import com.sharedledger.domain.paymentmethod.entity.PaymentMethod;
 import com.sharedledger.domain.paymentmethod.service.PaymentMethodService;
+import com.sharedledger.domain.statistics.repository.StatisticsRepository;
+import com.sharedledger.domain.statistics.repository.StatisticsRepository.BookTypeSum;
 import com.sharedledger.domain.transaction.dto.TransactionDtos.CalendarResponse;
 import com.sharedledger.domain.transaction.dto.TransactionDtos.DailySum;
 import com.sharedledger.domain.transaction.dto.TransactionDtos.SaveRequest;
@@ -76,6 +78,7 @@ public class TransactionService {
     private final CategoryService categoryService;
     private final PaymentMethodService paymentMethodService;
     private final AuditLogService auditLogService;
+    private final StatisticsRepository statisticsRepository;
     private final EntityManager entityManager;
     private final Clock clock;
 
@@ -177,12 +180,19 @@ public class TransactionService {
 
     @Transactional(readOnly = true)
     public CalendarResponse calendar(Long bookId, Long userId, YearMonth month) {
-        bookAccessService.requireMember(bookId, userId);
+        Book book = bookAccessService.requireMember(bookId, userId).getBook();
         YearMonth target = month == null ? AppTime.thisMonth(clock) : month;
-        List<DailySum> days = dailySums(bookId, userId, target.atDay(1), target.atEndOfMonth());
+        LocalDate from = target.atDay(1);
+        LocalDate to = target.atEndOfMonth();
+        List<DailySum> days = dailySums(bookId, userId, from, to);
         BigDecimal income = days.stream().map(DailySum::income).reduce(BigDecimal.ZERO, BigDecimal::add);
         BigDecimal expense = days.stream().map(DailySum::expense).reduce(BigDecimal.ZERO, BigDecimal::add);
-        return new CalendarResponse(target, days, income, expense, income.subtract(expense));
+        // 공유 가계부: 위 합계에 들어간 내 PRIVATE 거래 금액 (통계·대시보드에는 빠진다는 안내용, D-28). 개인 가계부는 0
+        List<BookTypeSum> mine = book.isShared()
+                ? statisticsRepository.myPrivateByBookAndType(List.of(bookId), userId, from, to)
+                : List.of();
+        return new CalendarResponse(target, days, income, expense, income.subtract(expense),
+                sumOf(mine, TransactionType.INCOME), sumOf(mine, TransactionType.EXPENSE));
     }
 
     @Transactional(readOnly = true)
@@ -289,6 +299,10 @@ public class TransactionService {
         if (r.visibility() != null) return r;
         return new SaveRequest(r.type(), current, r.title(), r.amount(), r.transactionDate(), r.categoryId(),
                 r.paymentMethodId(), r.payerId(), r.shareType(), r.shares(), r.memo(), r.version());
+    }
+
+    private static BigDecimal sumOf(List<BookTypeSum> sums, TransactionType type) {
+        return sums.stream().filter(x -> x.type() == type).map(BookTypeSum::total).reduce(BigDecimal.ZERO, BigDecimal::add);
     }
 
     private List<DailySum> dailySums(Long bookId, Long userId, LocalDate from, LocalDate to) {

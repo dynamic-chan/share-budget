@@ -68,6 +68,9 @@ export interface Dashboard {
     net: number
     myPaid: number
     myBurden: number
+    /** 합계에서 빠진 내 ‘나만 보기’ 거래 (본인에게만 보이는 안내용, D-28) */
+    myPrivateIncome: number
+    myPrivateExpense: number
   }[]
   recentTransactions: {
     id: number

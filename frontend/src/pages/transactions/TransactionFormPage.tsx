@@ -17,13 +17,14 @@ import { PageHeader } from '@/components/layout/PageHeader'
 import { Button, ButtonLink } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
 import { FormAlert } from '@/components/ui/FormAlert'
+import { Icon } from '@/components/ui/Icon'
 import { SegmentedControl } from '@/components/ui/SegmentedControl'
 import { EmptyState, ErrorState, LoadingState } from '@/components/ui/StateViews'
 import { TextField } from '@/components/ui/TextField'
 import { useScopedBook } from '@/features/books/hooks'
 import { useCategories, useInvalidateTransactions, useMembers, usePaymentMethods } from '@/features/transactions/hooks'
 import { cn } from '@/lib/cn'
-import { isValidDate, todayISO } from '@/lib/date'
+import { formatDay, isValidDate, todayISO } from '@/lib/date'
 import { formatAmount } from '@/lib/format'
 import { queryKeys } from '@/lib/queryKeys'
 import { parseWon, previewShares, type ShareRow } from '@/lib/shares'
@@ -165,8 +166,10 @@ function TransactionForm({
     initialState(existing, members, myId, isValidDate(queryDate) ? queryDate : null),
   )
   const [errors, setErrors] = useState<Errors>({})
+  /** "같은 날 계속 등록" 으로 방금 저장한 거래 안내 */
+  const [notice, setNotice] = useState<string | null>(null)
 
-  const set = <K extends keyof FormState>(key: K, value: FormState[K]) => {
+  const set =<K extends keyof FormState>(key: K, value: FormState[K]) => {
     setForm((f) => ({ ...f, [key]: value }))
     setErrors((e) => ({ ...e, [key]: undefined, form: undefined }))
   }
@@ -181,11 +184,27 @@ function TransactionForm({
   const preview = showShares && amount ? previewShares(amount, form.shareType, form.payerId, shareRows) : null
 
   const save = useMutation({
-    mutationFn: (body: SaveTransactionBody) =>
+    mutationFn: ({ body }: { body: SaveTransactionBody; again: boolean }) =>
       existing ? transactionsApi.update(book.id, existing.id, body) : transactionsApi.create(book.id, body),
-    onSuccess: (tx) => {
+    onSuccess: (tx, { again }) => {
       void invalidate()
-      navigate(`/books/${book.id}/transactions/${tx.id}`, { replace: true })
+      if (!again) {
+        navigate(`/books/${book.id}/transactions/${tx.id}`, { replace: true })
+        return
+      }
+      // 같은 날 계속 등록: 날짜·구분·카테고리·결제자 등은 그대로 두고 금액·거래명·메모만 비운다
+      setForm((f) => ({
+        ...f,
+        amount: '',
+        title: '',
+        memo: '',
+        shares: f.shareType === 'AMOUNT' ? new Map([...f.shares.keys()].map((id) => [id, ''])) : f.shares,
+      }))
+      setErrors({})
+      setNotice(`‘${tx.title}’ 저장했어요. ${formatDay(tx.transactionDate)} 거래를 이어서 입력하세요.`)
+      navigate(`/books/${book.id}/transactions/new?date=${tx.transactionDate}`, { replace: true })
+      window.scrollTo({ top: 0 })
+      document.getElementById('amount')?.focus()
     },
     onError: (e) => {
       const error = toApiError(e)
@@ -202,8 +221,11 @@ function TransactionForm({
     },
   })
 
-  const onSubmit = (event: FormEvent) => {
+  const onSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
+    // 어느 버튼으로 제출했는지 (엔터 키 제출은 기본 "등록")
+    const again = !existing && (event.nativeEvent as SubmitEvent).submitter?.getAttribute('name') === 'again'
+    setNotice(null)
     const next: Errors = {}
     if (!amount || amount < 1 || amount > 1_000_000_000) next.amount = '금액은 1원 이상 10억 원 이하로 입력해 주세요.'
     if (!form.title.trim()) next.title = '거래명을 입력해 주세요.'
@@ -228,7 +250,7 @@ function TransactionForm({
       body.shareType = form.shareType
       body.shares = shareRows.map((r) => ({ userId: r.userId, ratio: r.ratio, amount: r.amount }))
     }
-    save.mutate(body)
+    save.mutate({ body, again })
   }
 
   const typeCategories = categories.filter((c) => c.type === form.type)
@@ -240,6 +262,7 @@ function TransactionForm({
       <form noValidate onSubmit={onSubmit} className="grid gap-4 lg:grid-cols-[1fr_22rem]">
         <Card className="space-y-5">
           {errors.form && <FormAlert>{errors.form}</FormAlert>}
+          {notice && <FormAlert tone="info">{notice}</FormAlert>}
 
           <SegmentedControl
             label="수입 또는 지출"
@@ -344,6 +367,12 @@ function TransactionForm({
               {save.isPending ? '저장 중…' : existing ? '수정 완료' : '등록'}
             </Button>
           </div>
+          {!existing && (
+            <Button type="submit" name="again" variant="secondary" size="lg" fullWidth disabled={save.isPending}>
+              <Icon name="plus" size={18} />
+              저장하고 같은 날 계속 등록
+            </Button>
+          )}
         </div>
       </form>
     </>
