@@ -19,8 +19,8 @@
 ## 핵심 비즈니스 정책 (위반 금지)
 1. 회원가입 시 개인 가계부(PERSONAL) 자동 생성. 사용자당 1개. 개인 가계부에 다른 사용자 추가 불가
 2. 공유 가계부(SHARED) 생성자 = 최초 ADMIN. 권한은 ADMIN / MEMBER, 가계부별 독립. 마지막 ADMIN은 나가기·강등 불가
-3. 거래는 `type`(INCOME/EXPENSE)과 `visibility`(PRIVATE/BOOK)를 별도로 가진다
-4. **PRIVATE 거래는 작성자 외 누구에게도 노출 금지** — 목록·상세·통계·예산·정산·대시보드·검색 전부. 서버 쿼리에서 `(visibility='BOOK' OR author_id=:me)` 적용. 프론트 숨김으로 대체 금지
+3. 거래는 `type`(INCOME/EXPENSE)과 `visibility`(PRIVATE/BOOK)를 별도로 가진다. **공유 가계부의 새 거래는 BOOK 만**(D-34) — 나만 볼 거래는 개인 가계부에. 공유 가계부의 PRIVATE 는 D-34 이전 데이터뿐이며, 작성자가 개인 가계부로 옮기거나 BOOK 으로 바꾼다
+4. **PRIVATE 거래는 작성자 외 누구에게도 노출 금지** — 목록·상세·통계·예산·정산·대시보드·검색 전부. 서버 쿼리에서 `(visibility='BOOK' OR author_id=:me)` 적용. 프론트 숨김으로 대체 금지 (D-34 이후에도 이전 데이터 때문에 이 조건은 유지)
 5. 권한 없는 가계부·타인 PRIVATE 거래 접근은 404 (존재 여부 비노출)
 6. 작성자(author) ≠ 결제자(payer) 가능. 부담액은 `transaction_shares`, 합계 = 거래 금액(원 단위 분할, 나머지는 결제자)
 7. 정산 잔액 = 실제 결제 금액 − 최종 부담 금액 (양수=받을 돈). 탐욕적 상계로 송금 최소화. 정산은 BOOK 공개 EXPENSE만 대상

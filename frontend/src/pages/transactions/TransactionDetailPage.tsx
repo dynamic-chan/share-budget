@@ -13,6 +13,7 @@ import { FormAlert } from '@/components/ui/FormAlert'
 import { EmptyState, ErrorState, LoadingState } from '@/components/ui/StateViews'
 import { useScopedBook } from '@/features/books/hooks'
 import { useInvalidateTransactions } from '@/features/transactions/hooks'
+import { LegacyPrivateActions } from '@/features/transactions/PrivateCleanup'
 import { formatDay } from '@/lib/date'
 import { formatAmount, formatDate } from '@/lib/format'
 import { queryKeys } from '@/lib/queryKeys'
@@ -89,6 +90,9 @@ export function TransactionDetailPage() {
             <p className="mt-4 rounded-xl bg-canvas p-3 text-sm text-ink-muted">정산에 포함된 거래는 정산을 취소하기 전까지 수정·삭제할 수 없어요.</p>
           )}
         </Card>
+
+        {/* D-34: 공유 가계부에 남은 내 나만 보기 거래 (작성자에게만 보인다) */}
+        {shared && t.visibility === 'PRIVATE' && t.editable && <LegacyPrivateActions bookId={book.id} transactionId={t.id} />}
 
         {shared && t.type === 'EXPENSE' && t.visibility === 'BOOK' && (
           <Card title={`부담 내역 · ${t.shareType ? SHARE_TYPE_LABEL[t.shareType] : ''}`}>

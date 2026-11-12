@@ -30,10 +30,20 @@ export function useMembers(bookId: number, enabled = true) {
   })
 }
 
-export function useCalendar(bookId: number, month: string) {
+export function useCalendar(bookId: number, month: string, enabled = true) {
   return useQuery({
     queryKey: queryKeys.tx.calendar(bookId, month),
     queryFn: () => transactionsApi.calendar(bookId, month),
+    enabled,
+  })
+}
+
+/** 이 공유 가계부에 남은 내 나만 보기 거래 건수 (D-34 정리 안내). 개인 가계부에서는 부르지 않는다 */
+export function usePrivateSummary(bookId: number, enabled: boolean) {
+  return useQuery({
+    queryKey: queryKeys.tx.privateSummary(bookId),
+    queryFn: () => transactionsApi.privateSummary(bookId),
+    enabled,
   })
 }
 

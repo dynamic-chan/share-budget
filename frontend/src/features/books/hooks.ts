@@ -27,6 +27,11 @@ export function useCurrentBook() {
   return { book, books }
 }
 
+/** 내 개인 가계부 (사용자당 1개) */
+export function usePersonalBook() {
+  return useBooks().data?.find((b) => b.type === 'PERSONAL') ?? null
+}
+
 /** /books/:bookId 하위 화면에서 BookScope 가 검증한 가계부를 받는다. */
 export function useScopedBook() {
   return useOutletContext<Book>()

@@ -55,6 +55,14 @@ public final class TransactionDtos {
     ) {
     }
 
+    /** 개인 가계부로 옮긴 결과 (D-34). uncategorized = 같은 이름의 카테고리가 개인 가계부에 없어 미분류가 된 건수 */
+    public record MoveResult(Long personalBookId, int moved, int uncategorized) {
+    }
+
+    /** 이 공유 가계부에 남아 있는 내 나만 보기 거래 건수 (정리 안내용, D-34) */
+    public record PrivateSummary(long count) {
+    }
+
     /** RATIO 면 ratio(백분율), AMOUNT 면 amount 를 채운다. EQUAL 은 userId 만. */
     public record ShareRequest(@NotNull Long userId, BigDecimal ratio, BigDecimal amount) {
     }

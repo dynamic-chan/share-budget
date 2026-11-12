@@ -12,7 +12,8 @@ import { MonthNavigator } from '@/components/ui/MonthNavigator'
 import { SegmentedControl } from '@/components/ui/SegmentedControl'
 import { EmptyState, ErrorState, LoadingState } from '@/components/ui/StateViews'
 import { useScopedBook } from '@/features/books/hooks'
-import { useCalendar, useCategories, useMembers } from '@/features/transactions/hooks'
+import { useCalendar, useCategories, useMembers, usePrivateSummary } from '@/features/transactions/hooks'
+import { PrivateCleanupBanner } from '@/features/transactions/PrivateCleanup'
 import { TransactionRow } from '@/features/transactions/TransactionRow'
 import { formatDay, isValidMonth, monthRange, thisMonth } from '@/lib/date'
 import { queryKeys } from '@/lib/queryKeys'
@@ -78,6 +79,8 @@ export function TransactionListPage() {
           </div>
         }
       />
+
+      <PrivateCleanupBanner bookId={book.id} shared={shared} />
 
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <MonthNavigator month={month} onChange={(m) => update({ month: m })} />
@@ -178,6 +181,9 @@ function Filters({
 }) {
   const categories = useCategories(bookId)
   const members = useMembers(bookId, shared)
+  // 공개 범위 필터는 정리할 나만 보기 거래가 남아 있을 때만 (D-34 이후 새로 생기지 않음)
+  const privateSummary = usePrivateSummary(bookId, shared)
+  const showVisibility = !!visibility || (privateSummary.data?.count ?? 0) > 0
   const [draft, setDraft] = useState(keyword)
 
   const onSearch = (event: FormEvent) => {
@@ -236,16 +242,18 @@ function Filters({
                 <option key={m.userId} value={m.userId}>{m.nickname}{m.me ? ' (나)' : ''}</option>
               ))}
             </select>
+            {showVisibility && (
             <select
               aria-label="공개 범위"
               value={visibility ?? ''}
               onChange={(e) => onChange({ visibility: e.target.value || undefined })}
               className={selectClass}
             >
-              <option value="">공유 + 나만 보기</option>
-              <option value="BOOK">공유 거래만</option>
-              <option value="PRIVATE">나만 보는 거래만</option>
+              <option value="">전체</option>
+              <option value="BOOK">함께 보기 거래만</option>
+              <option value="PRIVATE">정리할 나만 보기만</option>
             </select>
+            )}
           </>
         )}
       </div>

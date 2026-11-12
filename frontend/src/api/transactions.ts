@@ -112,6 +112,13 @@ export interface CalendarData {
   privateExpense: number
 }
 
+/** 개인 가계부로 옮긴 결과. uncategorized = 같은 이름 카테고리가 없어 미분류가 된 건수 */
+export interface MoveResult {
+  personalBookId: number
+  moved: number
+  uncategorized: number
+}
+
 const base = (bookId: number) => `/books/${bookId}`
 
 export const transactionsApi = {
@@ -131,6 +138,15 @@ export const transactionsApi = {
   remove: (bookId: number, id: number) => request<null>({ method: 'DELETE', url: `${base(bookId)}/transactions/${id}` }),
   calendar: (bookId: number, month: string) =>
     request<CalendarData>({ method: 'GET', url: `${base(bookId)}/calendar`, params: { month } }),
+  /** 이 공유 가계부에 남은 내 나만 보기 거래 건수 (D-34 정리 안내) */
+  privateSummary: (bookId: number) =>
+    request<{ count: number }>({ method: 'GET', url: `${base(bookId)}/transactions/private-summary` }),
+  /** 나만 보기 거래 한 건을 개인 가계부로 옮긴다 — 응답은 개인 가계부에 새로 생긴 거래 */
+  moveToPersonal: (bookId: number, id: number) =>
+    request<Transaction>({ method: 'POST', url: `${base(bookId)}/transactions/${id}/move-to-personal` }),
+  /** 이 공유 가계부의 내 나만 보기 거래를 모두 개인 가계부로 옮긴다 */
+  moveAllToPersonal: (bookId: number) =>
+    request<MoveResult>({ method: 'POST', url: `${base(bookId)}/transactions/move-to-personal` }),
 }
 
 export const referenceApi = {

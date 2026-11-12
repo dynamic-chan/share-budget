@@ -91,7 +91,12 @@ frontend/src
 - 차트는 텍스트 값 + 보조 막대(`BarList`). 색에만 의존하지 않는다
 - 금액은 줄임 표기(1.3만) 대신 숫자 그대로. 좁은 칸(달력 칸, 달력 위 합계)은 `lib/fitText.ts` 의 `fitFontVar()` 로 칸 너비(`@container`, `100cqi`)에 맞게 글자를 줄여 잘리지 않게 한다 — `<Amount fit>` 또는 달력의 `DayAmount`. 상한은 부모 글자 크기(달력 칸: 휴대폰 11px, 그 이상 13px)
 - 수입 − 지출은 화면에서 **"합계"** 로 부른다 (2026-11-12, 기존 "수지")
-- 공유 가계부의 내 ‘나만 보기’ 거래: 달력은 포함, 홈 공유 카드·통계는 제외(D-27·D-28). 두 숫자가 다른 이유를 `features/transactions/PrivateSumNote` 로 본인에게만 안내한다 (API: 달력 `privateIncome/Expense`, 대시보드 카드 `myPrivateIncome/Expense`)
+- 공유 가계부의 내 ‘나만 보기’ 거래(D-34 이전 데이터): 달력은 포함, 홈 공유 카드·통계는 제외(D-27·D-28). 두 숫자가 다른 이유를 `features/transactions/PrivateSumNote` 로 본인에게만 안내한다 (API: 달력 `privateIncome/Expense`, 대시보드 카드 `myPrivateIncome/Expense`)
+- **D-34 나만 보기 정리** (`features/transactions/PrivateCleanup.tsx`)
+    - 공유 가계부 등록 화면에는 공개 범위 선택이 없다(항상 함께 보기). 이전 나만 보기 거래를 고칠 때만 "함께 보기로 바꾸기 / 나만 보기 그대로"를 고른다. 함께 보기로 바꾸면 결제자 = 나, 부담자 = 구성원 전원으로 다시 시작(`?publish=1` 로 바로 열 수 있음)
+    - 정리할 거래가 남아 있으면 달력·거래 목록 위에 `PrivateCleanupBanner`(모두 개인 가계부로 옮기기), 거래 상세에 `LegacyPrivateActions`(한 건 옮기기 / 함께 보기로 바꾸기). 목록의 공개 범위 필터도 이때만 보인다
+    - 달력의 "내 개인 거래 함께 보기"(공유 가계부만, `viewPrefsStore.calendarShowPersonal`, 기기별 기억): 개인 가계부 달력을 따로 불러 칸에 개인 색 줄을 더하고, 이달 개인 합계와 선택한 날의 개인 거래 목록을 **따로** 보여 준다. 공유 합계에는 더하지 않는다(D-18)
+    - 테스트에서 이전 데이터는 `TestApi.createLegacyPrivate` 로 만든다 (API 로는 더 이상 만들 수 없음)
 - 거래 등록의 "저장하고 같은 날 계속 등록": 저장 후 날짜·구분·카테고리·결제자는 두고 금액·거래명·메모만 비워 같은 화면(`?date=`)에 머문다
 
 ### 1.4 소개 랜딩 페이지 (D-30, 2026-11-10)

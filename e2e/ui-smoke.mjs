@@ -20,7 +20,7 @@ const month = new Date().toISOString().slice(0, 7)
 const day = `${month}-01`
 const txId = (await call('POST', `/books/${book}/transactions`, A.token, { type: 'EXPENSE', title: '장보기', amount: 32000, transactionDate: day, categoryId: cats[0].id }))[1].data.id
 await call('POST', `/books/${book}/transactions`, B.token, { type: 'EXPENSE', title: '택시', amount: 12000, transactionDate: day })
-await call('POST', `/books/${book}/transactions`, B.token, { type: 'EXPENSE', visibility: 'PRIVATE', title: '개인', amount: 5000, transactionDate: day })
+await call('POST', `/books/${B.personal}/transactions`, B.token, { type: 'EXPENSE', title: '개인', amount: 5000, transactionDate: day })
 await call('POST', `/books/${A.personal}/transactions`, A.token, { type: 'INCOME', title: '급여', amount: 3000000, transactionDate: day })
 await call('PUT', `/books/${book}/budgets`, A.token, { month, total: 100000, categories: [] })
 const settlementId = (await call('POST', `/books/${book}/settlements`, A.token, { from: day, to: day }))[1].data.id

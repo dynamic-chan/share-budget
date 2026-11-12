@@ -32,7 +32,7 @@ export function SettlementsPage() {
 
   return (
     <>
-      <PageHeader title="정산" description={`${book.name} · 함께 보는 지출만 정산해요 (나만 보기 거래 제외)`} />
+      <PageHeader title="정산" description={`${book.name} · 함께 보는 지출을 정산해요`} />
       <div className="grid gap-4 lg:grid-cols-[1fr_24rem]">
         <NewSettlement bookId={book.id} />
         <History bookId={book.id} />

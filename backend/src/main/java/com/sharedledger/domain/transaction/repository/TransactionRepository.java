@@ -66,6 +66,26 @@ public interface TransactionRepository extends JpaRepository<Transaction, Long>,
     List<Transaction> findSettleable(@Param("bookId") Long bookId, @Param("from") LocalDate from,
                                      @Param("to") LocalDate to);
 
+    /** 공유 가계부에 남은 내 PRIVATE 거래를 잠가서 가져온다 — 개인 가계부로 옮기기 (D-34). transactionId 가 null 이면 전부 */
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @Query("""
+            select t from Transaction t
+            where t.book.id = :bookId and t.author.id = :userId and t.deletedAt is null
+              and t.visibility = com.sharedledger.domain.transaction.entity.Visibility.PRIVATE
+              and (:transactionId is null or t.id = :transactionId)
+            order by t.transactionDate, t.id
+            """)
+    List<Transaction> findMyPrivateForUpdate(@Param("bookId") Long bookId, @Param("userId") Long userId,
+                                             @Param("transactionId") Long transactionId);
+
+    /** 공유 가계부에 남은 내 PRIVATE 거래 건수 (정리 안내용, D-34) */
+    @Query("""
+            select count(t) from Transaction t
+            where t.book.id = :bookId and t.author.id = :userId and t.deletedAt is null
+              and t.visibility = com.sharedledger.domain.transaction.entity.Visibility.PRIVATE
+            """)
+    long countMyPrivate(@Param("bookId") Long bookId, @Param("userId") Long userId);
+
     /** 정산 취소 시 잠금 해제 */
     @org.springframework.data.jpa.repository.Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("update Transaction t set t.settlementId = null where t.settlementId = :settlementId")

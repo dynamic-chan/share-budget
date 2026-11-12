@@ -60,9 +60,14 @@ const ratioShares = [{ userId: A.id, ratio: 70 }, { userId: B.id, ratio: 30 }]
 const t2 = d.data
 const t2Shares = Object.fromEntries(t2.shares.map((x) => [x.userId, x.amount]))
 check('B 지출 비율 70/30', t2Shares[A.id] === 70000 && t2Shares[B.id] === 30000)
-;[s, d] = await call('POST', tx, B.token, { type: 'EXPENSE', visibility: 'PRIVATE', title: SECRET_TITLE, amount: SECRET_AMOUNT, transactionDate: '2026-11-05', payerId: A.id })
+;[s, d] = await call('POST', tx, B.token, { type: 'EXPENSE', visibility: 'PRIVATE', title: SECRET_TITLE, amount: SECRET_AMOUNT, transactionDate: '2026-11-05' })
+check('공유 가계부에 나만 보기 새로 만들기 → 400 (D-34)', s === 400 && d.error.code === 'PRIVATE_NOT_ALLOWED_IN_SHARED_BOOK')
+// 나만 볼 지출은 개인 가계부에 (D-34)
+const personalTx = `/books/${B.personal}/transactions`
+;[s, d] = await call('POST', personalTx, B.token, { type: 'EXPENSE', title: SECRET_TITLE, amount: SECRET_AMOUNT, transactionDate: '2026-11-05', payerId: A.id })
 const tp = d.data
-check('B PRIVATE 지출 (결제자는 본인으로 강제)', tp.payer.userId === B.id)
+check('B 개인 가계부 지출 (결제자는 본인으로 강제, PRIVATE)', s === 201 && tp.payer.userId === B.id && tp.visibility === 'PRIVATE')
+check('B 의 정리할 나만 보기 0건', (await call('GET', `${tx}/private-summary`, B.token))[1].data?.count === 0)
 ;[s, d] = await call('POST', tx, A.token, { type: 'INCOME', title: '환급', amount: 20000, transactionDate: '2026-11-06' })
 check('A 수입 (부담 내역 없음)', s === 201 && d.data.shares.length === 0)
 check('B가 A 거래 수정 → 403', (await call('PUT', `${tx}/${t1.id}`, B.token, { type: 'EXPENSE', title: '수정', amount: 1, transactionDate: '2026-11-03', version: t1.version }))[0] === 403)
@@ -87,20 +92,24 @@ const outsider = await Promise.all(reads.map(async (p) => (await call('GET', p, 
 check(`비구성원 C: 조회 API ${reads.length}개 모두 404`, outsider.every((x) => x === 404), outsider.every((x) => x === 404) ? '' : JSON.stringify(outsider))
 const anon = await Promise.all(reads.map(async (p) => (await call('GET', p))[0]))
 check(`비로그인: 조회 API ${reads.length}개 모두 401`, anon.every((x) => x === 401), anon.every((x) => x === 401) ? '' : JSON.stringify(anon))
-check('관리자 A가 B의 PRIVATE 상세 → 404', (await call('GET', `${tx}/${tp.id}`, A.token))[0] === 404)
-check('관리자 A가 B의 PRIVATE 삭제 → 404', (await call('DELETE', `${tx}/${tp.id}`, A.token))[0] === 404)
+check('A가 B의 개인 가계부 거래 상세 → 404', (await call('GET', `${personalTx}/${tp.id}`, A.token))[0] === 404)
+check('A가 B의 개인 가계부 거래 삭제 → 404', (await call('DELETE', `${personalTx}/${tp.id}`, A.token))[0] === 404)
+check('A가 B의 개인 가계부 거래를 공유 가계부 경로로 조회 → 404', (await call('GET', `${tx}/${tp.id}`, A.token))[0] === 404)
+;[s, d] = await call('POST', `${tx}/${t1.id}/move-to-personal`, A.token)
+check('공개 거래는 개인 가계부로 옮길 수 없음 → 400', s === 400 && d.error.code === 'NOT_MOVABLE_TRANSACTION')
+check('남의 개인 거래 옮기기 → 404', (await call('POST', `${tx}/${tp.id}/move-to-personal`, A.token))[0] === 404)
 const scan = [...reads, '/dashboard?month=2026-11', `${tx}?visibility=PRIVATE&${M}`, `${tx}?keyword=${q(SECRET_TITLE)}&${M}`]
 const leaks = []
 for (const p of scan) {
   const text = JSON.stringify((await call('GET', p, A.token))[1])
   if (text.includes(SECRET_TITLE) || text.includes(String(SECRET_AMOUNT))) leaks.push(p)
 }
-check(`A의 조회 응답 ${scan.length}개 어디에도 B의 PRIVATE 거래명·금액 없음`, leaks.length === 0, leaks.length ? JSON.stringify(leaks) : '')
-check('작성자 B 본인에게는 PRIVATE 거래가 보임', JSON.stringify((await call('GET', `${tx}?${M}`, B.token))[1]).includes(SECRET_TITLE))
+check(`A의 조회 응답 ${scan.length}개 어디에도 B의 개인 거래명·금액 없음`, leaks.length === 0, leaks.length ? JSON.stringify(leaks) : '')
+check('작성자 B 본인에게는 개인 가계부에서 보임', JSON.stringify((await call('GET', `${personalTx}?${M}`, B.token))[1]).includes(SECRET_TITLE))
 
 section('5. 통계·대시보드 (공유 통계는 BOOK 거래만, D-03)')
 ;[s, d] = await call('GET', `/books/${book}/stats/monthly?month=2026-11`, B.token)
-check('월 지출 130,001 (B 본인이 봐도 PRIVATE 제외)', d.data.current.expense === 130001, JSON.stringify(d.data.current))
+check('월 지출 130,001 (B 의 개인 지출은 공유 통계에 없음)', d.data.current.expense === 130001, JSON.stringify(d.data.current))
 const bal = Object.fromEntries((await call('GET', `/books/${book}/stats/members?month=2026-11`, A.token))[1].data.members.map((m) => [m.userId, m.balance]))
 check('구성원 잔액 A −55,000 / B +55,000 (A 결제 30,001 − 부담 85,001)', bal[A.id] === -55000 && bal[B.id] === 55000, JSON.stringify(bal))
 const dash = (await call('GET', '/dashboard?month=2026-11', A.token))[1].data

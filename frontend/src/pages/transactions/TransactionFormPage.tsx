@@ -1,6 +1,6 @@
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { useState, type Dispatch, type FormEvent, type SetStateAction } from 'react'
-import { useNavigate, useParams, useSearchParams } from 'react-router'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
 import type { Book, Member } from '@/api/books'
 import { toApiError } from '@/api/client'
 import {
@@ -21,7 +21,7 @@ import { Icon } from '@/components/ui/Icon'
 import { SegmentedControl } from '@/components/ui/SegmentedControl'
 import { EmptyState, ErrorState, LoadingState } from '@/components/ui/StateViews'
 import { TextField } from '@/components/ui/TextField'
-import { useScopedBook } from '@/features/books/hooks'
+import { usePersonalBook, useScopedBook } from '@/features/books/hooks'
 import { useCategories, useInvalidateTransactions, useMembers, usePaymentMethods } from '@/features/transactions/hooks'
 import { cn } from '@/lib/cn'
 import { formatDay, isValidDate, todayISO } from '@/lib/date'
@@ -109,7 +109,11 @@ interface FormState {
 
 type Errors = Partial<Record<'amount' | 'title' | 'date' | 'shares' | 'form', string>>
 
-function initialState(existing: Transaction | undefined, members: Member[], myId: number, date: string | null): FormState {
+function initialState(existing: Transaction | undefined, members: Member[], myId: number, date: string | null, publish: boolean): FormState {
+  if (existing && publish && existing.visibility === 'PRIVATE') {
+    // D-34: 나만 보기 거래를 함께 보기로 바꾸기 — 결제자 = 나, 부담자 = 구성원 전원으로 시작
+    return { ...initialState(existing, members, myId, date, false), ...publicDefaults(members, myId) }
+  }
   if (existing) {
     return {
       type: existing.type,
@@ -143,6 +147,16 @@ function initialState(existing: Transaction | undefined, members: Member[], myId
   }
 }
 
+/** 함께 보기 거래의 기본 결제자·부담자 */
+function publicDefaults(members: Member[], myId: number): Pick<FormState, 'visibility' | 'payerId' | 'shareType' | 'shares'> {
+  return {
+    visibility: 'BOOK',
+    payerId: myId,
+    shareType: 'EQUAL',
+    shares: new Map((members.length ? members : [{ userId: myId }]).map((m) => [m.userId, ''])),
+  }
+}
+
 function TransactionForm({
   book,
   categories,
@@ -162,8 +176,11 @@ function TransactionForm({
   const invalidate = useInvalidateTransactions(book.id)
   const shared = book.type === 'SHARED'
   const queryDate = params.get('date')
+  /** D-34 이전에 만든 공유 가계부의 나만 보기 거래 (공개 범위를 고를 수 있는 건 이 경우뿐) */
+  const legacyPrivate = shared && existing?.visibility === 'PRIVATE'
+  const personal = usePersonalBook()
   const [form, setForm] = useState<FormState>(() =>
-    initialState(existing, members, myId, isValidDate(queryDate) ? queryDate : null),
+    initialState(existing, members, myId, isValidDate(queryDate) ? queryDate : null, params.get('publish') === '1'),
   )
   const [errors, setErrors] = useState<Errors>({})
   /** "같은 날 계속 등록" 으로 방금 저장한 거래 안내 */
@@ -323,17 +340,42 @@ function TransactionForm({
         <div className="space-y-4">
           {shared && (
             <Card title="공유 설정">
-              <SegmentedControl
-                label="공개 범위"
-                options={[{ value: 'BOOK', label: '함께 보기' }, { value: 'PRIVATE', label: '나만 보기' }] as const}
-                value={form.visibility}
-                onChange={(v) => set('visibility', v)}
-              />
-              <p className="mt-2 text-xs text-ink-muted">
-                {form.visibility === 'PRIVATE'
-                  ? '나만 볼 수 있어요. 다른 구성원의 목록·통계·정산에 포함되지 않아요.'
-                  : '이 가계부의 모든 구성원이 볼 수 있어요.'}
-              </p>
+              {legacyPrivate ? (
+                <>
+                  {/* D-34: 이전에 만든 나만 보기 거래만 공개 범위를 고른다 (함께 보기로 바꾸면 결제자·부담자를 새로 정한다) */}
+                  <SegmentedControl
+                    label="공개 범위"
+                    options={[{ value: 'BOOK', label: '함께 보기로 바꾸기' }, { value: 'PRIVATE', label: '나만 보기 그대로' }] as const}
+                    value={form.visibility}
+                    onChange={(v) => {
+                      if (v === 'BOOK') {
+                        setForm((f) => ({ ...f, ...publicDefaults(members, myId) }))
+                        setErrors({})
+                      } else {
+                        set('visibility', v)
+                      }
+                    }}
+                  />
+                  <p className="mt-2 text-xs text-ink-muted">
+                    {form.visibility === 'PRIVATE'
+                      ? '공유 가계부의 나만 보기는 이전 방식이에요. 거래 상세에서 개인 가계부로 옮길 수 있어요.'
+                      : '이 가계부의 모든 구성원이 보고, 통계·예산·정산에도 들어가요.'}
+                  </p>
+                </>
+              ) : (
+                <p className="text-sm text-ink-muted">
+                  이 가계부의 모든 구성원이 볼 수 있어요.
+                  {personal && !existing && (
+                    <>
+                      {' '}나만 볼 거래는{' '}
+                      <Link to={`/books/${personal.id}/transactions/new?date=${form.date}`} className="font-semibold text-accent-strong underline">
+                        {personal.name}
+                      </Link>
+                      에 기록하세요.
+                    </>
+                  )}
+                </p>
+              )}
 
               {form.visibility === 'BOOK' && (
                 <label className="mt-4 block text-sm">

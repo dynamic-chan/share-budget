@@ -14,6 +14,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 
@@ -33,6 +34,7 @@ class BudgetAndSettlementIntegrationTest {
 
     @Autowired private MockMvc mockMvc;
     @Autowired private ObjectMapper objectMapper;
+    @Autowired private JdbcTemplate jdbc;
 
     private TestApi api;
     private TestUser a;
@@ -54,7 +56,7 @@ class BudgetAndSettlementIntegrationTest {
 
         aTx = create(a, tx("EXPENSE", 30_000, Map.of("categoryId", food)));
         create(b, tx("EXPENSE", 10_000, Map.of()));
-        create(b, tx("EXPENSE", 5_000, Map.of("visibility", "PRIVATE", "categoryId", food)));
+        api.createLegacyPrivate(jdbc, b, bookId, tx("EXPENSE", 5_000, Map.of("categoryId", food)));   // D-34 이전 데이터
         create(a, tx("INCOME", 50_000, Map.of()));
     }
 
