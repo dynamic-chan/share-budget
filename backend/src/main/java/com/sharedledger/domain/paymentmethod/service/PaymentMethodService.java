@@ -2,7 +2,6 @@ package com.sharedledger.domain.paymentmethod.service;
 
 import java.time.Clock;
 import java.util.List;
-import java.util.Optional;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -63,16 +62,6 @@ public class PaymentMethodService {
         return paymentMethodRepository.findById(methodId)
                 .filter(p -> !p.isDeleted() && (p.isSystem() || p.getBook().getId().equals(bookId)))
                 .orElseThrow(() -> new BusinessException(ErrorCode.INVALID_PAYMENT_METHOD));
-    }
-
-    /** 다른 가계부의 결제 수단에 해당하는 이 가계부의 결제 수단 (거래 옮기기, D-34). 없으면 빈 값 */
-    @Transactional(readOnly = true)
-    public Optional<PaymentMethod> matchInBook(Long bookId, PaymentMethod source) {
-        if (source == null) return Optional.empty();
-        if (source.isSystem()) return source.isDeleted() ? Optional.empty() : Optional.of(source);
-        return paymentMethodRepository.findAvailableForBook(bookId).stream()
-                .filter(p -> p.getName().equalsIgnoreCase(source.getName()))
-                .findFirst();
     }
 
     private PaymentMethod customOf(Long bookId, Long methodId) {

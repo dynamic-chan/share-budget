@@ -68,8 +68,6 @@
 | 404 | MEMBER_NOT_FOUND | 해당 가계부의 활성 구성원이 아님 |
 | 400 | PERSONAL_BOOK_RESTRICTED | 개인 가계부 초대·나가기·삭제 |
 | 400 | CANNOT_TARGET_SELF | 자기 자신 제외 |
-| 400 | PRIVATE_NOT_ALLOWED_IN_SHARED_BOOK | 공유 가계부에 나만 보기(PRIVATE) 거래를 새로 만들거나 공개 거래를 PRIVATE 로 바꿈 (D-34) |
-| 400 | NOT_MOVABLE_TRANSACTION | 내 PRIVATE 거래가 아닌 것(공개 거래)을 개인 가계부로 옮기려 함 (D-34) |
 | 409 | ALREADY_INVITED | 대기 중인 USER 초대가 이미 있음 |
 | 500 | INTERNAL_ERROR | 서버 오류(상세 미노출) |
 
@@ -140,13 +138,10 @@
 | 상태 | 메서드 | 경로 | 권한 | 설명 |
 |---|---|---|---|---|
 | ✅ | GET | /books/{bookId}/transactions | 👥 | 목록(페이지). `from,to`(기본 이번 달, 최대 1년), `type,visibility,categoryIds,memberId(결제자),keyword,page,size(≤100)`. 정렬 날짜↓ |
-| ✅ | POST | /books/{bookId}/transactions | 👥 | 등록 → 201. 공유 가계부는 `visibility` 생략 또는 BOOK 만 (PRIVATE → 400, D-34) |
+| ✅ | POST | /books/{bookId}/transactions | 👥 | 등록 → 201 |
 | ✅ | GET | /books/{bookId}/transactions/{txId} | 👥 | 상세(PRIVATE는 작성자만, 그 외 404). `editable`, `locked`, `version` 포함 |
-| ✅ | PUT | /books/{bookId}/transactions/{txId} | 👥 | 수정(작성자 또는 BOOK 거래의 ADMIN, D-08 / 정산 잠금 409 D-05 / `version` 불일치 409). 공개 범위는 작성자만 변경. 공유 가계부에서 BOOK → PRIVATE 변경은 400 (D-34), 이미 PRIVATE 인 거래는 그대로 수정 또는 BOOK 으로 변경 가능 |
+| ✅ | PUT | /books/{bookId}/transactions/{txId} | 👥 | 수정(작성자 또는 BOOK 거래의 ADMIN, D-08 / 정산 잠금 409 D-05 / `version` 불일치 409). 공개 범위는 작성자만 변경 |
 | ✅ | DELETE | /books/{bookId}/transactions/{txId} | 👥 | 삭제(소프트) |
-| ✅ | GET | /books/{bookId}/transactions/private-summary | 👥 | `{count}` 이 가계부에 남은 내 PRIVATE 거래 수 (정리 안내용, D-34) |
-| ✅ | POST | /books/{bookId}/transactions/{txId}/move-to-personal | 👥(작성자) | 공유 가계부의 내 PRIVATE 거래 한 건을 개인 가계부로 옮김 → 개인 가계부의 새 거래. 남의 거래 404, 공개 거래 400, 개인 가계부 400 `PERSONAL_BOOK_RESTRICTED` (D-34) |
-| ✅ | POST | /books/{bookId}/transactions/move-to-personal | 👥 | 이 가계부의 내 PRIVATE 거래를 모두 옮김 → `{personalBookId, moved, uncategorized}` (D-34) |
 | ✅ | GET | /books/{bookId}/calendar?month=YYYY-MM | 👥 | 일자별 수입·지출 합계 + 월 합계 (요청자가 볼 수 있는 거래 기준). `privateIncome`·`privateExpense` = 그중 내 PRIVATE 거래 금액(공유 가계부만, 통계·대시보드에는 빠진다는 안내용, D-28) |
 | ✅ | GET | /books/{bookId}/summary?from=&to= | 👥 | 기간 수입·지출 합계 |
 

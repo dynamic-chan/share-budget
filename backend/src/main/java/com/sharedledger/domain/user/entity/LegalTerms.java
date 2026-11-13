@@ -6,7 +6,7 @@ package com.sharedledger.domain.user.entity;
  */
 public final class LegalTerms {
 
-    public static final String CURRENT_VERSION = "2026-11-12";
+    public static final String CURRENT_VERSION = "2026-11-13";
 
     private LegalTerms() {
     }

@@ -12,8 +12,7 @@ import { MonthNavigator } from '@/components/ui/MonthNavigator'
 import { SegmentedControl } from '@/components/ui/SegmentedControl'
 import { EmptyState, ErrorState, LoadingState } from '@/components/ui/StateViews'
 import { useScopedBook } from '@/features/books/hooks'
-import { useCalendar, useCategories, useMembers, usePrivateSummary } from '@/features/transactions/hooks'
-import { PrivateCleanupBanner } from '@/features/transactions/PrivateCleanup'
+import { useCalendar, useCategories, useMembers } from '@/features/transactions/hooks'
 import { TransactionRow } from '@/features/transactions/TransactionRow'
 import { formatDay, isValidMonth, monthRange, thisMonth } from '@/lib/date'
 import { queryKeys } from '@/lib/queryKeys'
@@ -79,8 +78,6 @@ export function TransactionListPage() {
           </div>
         }
       />
-
-      <PrivateCleanupBanner bookId={book.id} shared={shared} />
 
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <MonthNavigator month={month} onChange={(m) => update({ month: m })} />
@@ -181,9 +178,6 @@ function Filters({
 }) {
   const categories = useCategories(bookId)
   const members = useMembers(bookId, shared)
-  // 공개 범위 필터는 정리할 나만 보기 거래가 남아 있을 때만 (D-34 이후 새로 생기지 않음)
-  const privateSummary = usePrivateSummary(bookId, shared)
-  const showVisibility = !!visibility || (privateSummary.data?.count ?? 0) > 0
   const [draft, setDraft] = useState(keyword)
 
   const onSearch = (event: FormEvent) => {
@@ -191,7 +185,7 @@ function Filters({
     onChange({ q: draft.trim() || undefined })
   }
 
-  const selectClass = 'h-11 rounded-xl bg-surface px-3 text-sm ring-1 ring-line'
+  const selectClass = 'h-11 rounded-xl bg-surface px-3 text-base ring-1 ring-line sm:text-sm'
   const visibleCategories = categories.data?.filter((c) => type === 'ALL' || c.type === type) ?? []
 
   return (
@@ -212,7 +206,7 @@ function Filters({
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
             placeholder="거래명·메모 검색"
-            className="h-11 min-w-0 flex-1 rounded-xl bg-surface px-3 text-sm ring-1 ring-line"
+            className="h-11 min-w-0 flex-1 rounded-xl bg-surface px-3 text-base ring-1 ring-line sm:text-sm"
           />
           <Button type="submit" variant="secondary">검색</Button>
         </form>
@@ -242,18 +236,16 @@ function Filters({
                 <option key={m.userId} value={m.userId}>{m.nickname}{m.me ? ' (나)' : ''}</option>
               ))}
             </select>
-            {showVisibility && (
             <select
               aria-label="공개 범위"
               value={visibility ?? ''}
               onChange={(e) => onChange({ visibility: e.target.value || undefined })}
               className={selectClass}
             >
-              <option value="">전체</option>
-              <option value="BOOK">함께 보기 거래만</option>
-              <option value="PRIVATE">정리할 나만 보기만</option>
+              <option value="">공유 + 나만 보기</option>
+              <option value="BOOK">공유 거래만</option>
+              <option value="PRIVATE">나만 보는 거래만</option>
             </select>
-            )}
           </>
         )}
       </div>

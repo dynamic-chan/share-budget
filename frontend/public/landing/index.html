@@ -185,9 +185,9 @@
           <div class="wrap grid">
             <div class="menu-col span-3">
               <p class="t-label">기록</p>
-              <a href="#app">거래 목록<span>결제자와 가계부까지 한 줄에</span></a>
+              <a href="#app">거래 목록<span>결제자와 공개 범위까지 한 줄에</span></a>
               <a href="#split">부담 나누기<span>1/N, 비율, 금액 직접 입력</span></a>
-              <a href="#private">개인 가계부<span>내 돈은 따로, 달력에서 함께 보기</span></a>
+              <a href="#private">나만 보기<span>작성자만 보는 거래</span></a>
             </div>
             <div class="menu-col span-3">
               <p class="t-label">함께 쓰기</p>
@@ -280,7 +280,7 @@
       </div>
       <div class="ui app fill" role="img" aria-label="우리집 생활비 가계부의 11월 거래 목록과, 지민이 결제하고 현우가 기록한 관리비 248,000원을 6대 4로 나눈 상세 화면" data-ui-pause-host>
         <div class="app__pane app__pane--list">
-          <div class="ui ui-panel ui-win" data-ui="window" data-ui-still data-open="생활비" data-work="생활비" data-done="생활비">
+          <div class="ui ui-panel ui-win" data-ui="window" data-ui-still data-open="공유" data-work="공유" data-done="공유">
             <div class="ui-win__bar">
               <span class="ui-dots" aria-hidden="true"><i></i><i></i><i></i></span>
               <span class="ui-win__crumb">우리집 생활비 <i>/</i> <b>11월</b></span>
@@ -298,18 +298,18 @@
                 <span class="ui-win__nav"><span class="ui-win__hash">·</span>제주 여행</span>
               </nav>
               <div class="ui-win__main">
-                <div class="ui-win__cols" aria-hidden="true"><span>결제자</span><span>내용</span><span>가계부</span><span>날짜</span></div>
+                <div class="ui-win__cols" aria-hidden="true"><span>결제자</span><span>내용</span><span>공개</span><span>날짜</span></div>
                 <ul class="ui-win__rows">
-                  <li class="ui-win__row" data-row><span class="ui-avatar" data-tone="2">지</span><span class="ui-win__who">지민</span><span class="ui-win__sub">관리비 10월분 · 248,000원</span><span class="ui-win__st is-you" data-st>생활비</span><span class="ui-win__age">11.25</span></li>
-                  <li class="ui-win__row" data-row><span class="ui-avatar" data-tone="5">현</span><span class="ui-win__who">현우</span><span class="ui-win__sub">장보기 · 87,400원</span><span class="ui-win__st" data-st>생활비</span><span class="ui-win__age">11.24</span></li>
-                  <li class="ui-win__row" data-row><span class="ui-avatar" data-tone="2">지</span><span class="ui-win__who">지민</span><span class="ui-win__sub">생일 선물 · 59,000원</span><span class="ui-win__st is-done" data-st>개인</span><span class="ui-win__age">11.23</span></li>
-                  <li class="ui-win__row" data-row><span class="ui-avatar" data-tone="5">현</span><span class="ui-win__who">현우</span><span class="ui-win__sub">인터넷 요금 · 33,000원</span><span class="ui-win__st" data-st>생활비</span><span class="ui-win__age">11.21</span></li>
-                  <li class="ui-win__row" data-row><span class="ui-avatar" data-tone="2">지</span><span class="ui-win__who">지민</span><span class="ui-win__sub">약국 · 12,800원</span><span class="ui-win__st" data-st>생활비</span><span class="ui-win__age">11.20</span></li>
-                  <li class="ui-win__row" data-row><span class="ui-avatar" data-tone="5">현</span><span class="ui-win__who">현우</span><span class="ui-win__sub">외식 · 64,000원</span><span class="ui-win__st" data-st>생활비</span><span class="ui-win__age">11.18</span></li>
-                  <li class="ui-win__row" data-row><span class="ui-avatar" data-tone="2">지</span><span class="ui-win__who">지민</span><span class="ui-win__sub">택시 · 15,600원</span><span class="ui-win__st is-done" data-st>개인</span><span class="ui-win__age">11.17</span></li>
-                  <li class="ui-win__row" data-row><span class="ui-avatar" data-tone="5">현</span><span class="ui-win__who">현우</span><span class="ui-win__sub">세탁소 · 18,000원</span><span class="ui-win__st" data-st>생활비</span><span class="ui-win__age">11.15</span></li>
-                  <li class="ui-win__row" data-row><span class="ui-avatar" data-tone="2">지</span><span class="ui-win__who">지민</span><span class="ui-win__sub">장보기 · 102,300원</span><span class="ui-win__st" data-st>생활비</span><span class="ui-win__age">11.12</span></li>
-                  <li class="ui-win__row" data-row><span class="ui-avatar" data-tone="5">현</span><span class="ui-win__who">현우</span><span class="ui-win__sub">가스 요금 · 41,200원</span><span class="ui-win__st" data-st>생활비</span><span class="ui-win__age">11.10</span></li>
+                  <li class="ui-win__row" data-row><span class="ui-avatar" data-tone="2">지</span><span class="ui-win__who">지민</span><span class="ui-win__sub">관리비 10월분 · 248,000원</span><span class="ui-win__st is-you" data-st>공유</span><span class="ui-win__age">11.25</span></li>
+                  <li class="ui-win__row" data-row><span class="ui-avatar" data-tone="5">현</span><span class="ui-win__who">현우</span><span class="ui-win__sub">장보기 · 87,400원</span><span class="ui-win__st" data-st>공유</span><span class="ui-win__age">11.24</span></li>
+                  <li class="ui-win__row" data-row><span class="ui-avatar" data-tone="2">지</span><span class="ui-win__who">지민</span><span class="ui-win__sub">생일 선물 · 59,000원</span><span class="ui-win__st is-done" data-st>나만 보기</span><span class="ui-win__age">11.23</span></li>
+                  <li class="ui-win__row" data-row><span class="ui-avatar" data-tone="5">현</span><span class="ui-win__who">현우</span><span class="ui-win__sub">인터넷 요금 · 33,000원</span><span class="ui-win__st" data-st>공유</span><span class="ui-win__age">11.21</span></li>
+                  <li class="ui-win__row" data-row><span class="ui-avatar" data-tone="2">지</span><span class="ui-win__who">지민</span><span class="ui-win__sub">약국 · 12,800원</span><span class="ui-win__st" data-st>공유</span><span class="ui-win__age">11.20</span></li>
+                  <li class="ui-win__row" data-row><span class="ui-avatar" data-tone="5">현</span><span class="ui-win__who">현우</span><span class="ui-win__sub">외식 · 64,000원</span><span class="ui-win__st" data-st>공유</span><span class="ui-win__age">11.18</span></li>
+                  <li class="ui-win__row" data-row><span class="ui-avatar" data-tone="2">지</span><span class="ui-win__who">지민</span><span class="ui-win__sub">택시 · 15,600원</span><span class="ui-win__st is-done" data-st>나만 보기</span><span class="ui-win__age">11.17</span></li>
+                  <li class="ui-win__row" data-row><span class="ui-avatar" data-tone="5">현</span><span class="ui-win__who">현우</span><span class="ui-win__sub">세탁소 · 18,000원</span><span class="ui-win__st" data-st>공유</span><span class="ui-win__age">11.15</span></li>
+                  <li class="ui-win__row" data-row><span class="ui-avatar" data-tone="2">지</span><span class="ui-win__who">지민</span><span class="ui-win__sub">장보기 · 102,300원</span><span class="ui-win__st" data-st>공유</span><span class="ui-win__age">11.12</span></li>
+                  <li class="ui-win__row" data-row><span class="ui-avatar" data-tone="5">현</span><span class="ui-win__who">현우</span><span class="ui-win__sub">가스 요금 · 41,200원</span><span class="ui-win__st" data-st>공유</span><span class="ui-win__age">11.10</span></li>
                 </ul>
               </div>
             </div>
@@ -362,7 +362,7 @@
           <ul class="stack-3 split-facts">
             <li>10,000원을 셋이 1/N: 3,334원 · 3,333원 · 3,333원</li>
             <li>부담자를 고르지 않으면 활성 구성원 전원이 1/N</li>
-            <li>개인 가계부 거래는 결제자와 부담자가 나 한 사람</li>
+            <li>나만 보기 거래는 결제자와 부담자가 작성자 본인</li>
           </ul>
           <a class="link" href="#settle">정산 계산 보기</a>
         </div>
@@ -389,21 +389,21 @@
     </div>
   </section>
 
-  <!-- STATEMENT + liquid-type: 내 돈은 개인 가계부에 (D-34). 아래에 같은 공유 가계부를 두 사람이 볼 때의 목록 -->
+  <!-- STATEMENT + liquid-type: 나만 보기 정책. 아래에 같은 가계부를 두 사람이 볼 때의 목록 -->
   <section class="section" id="private" aria-labelledby="private-h">
     <div class="wrap">
       <div data-moment="liquid-type" data-moment-opts='{"strength": 0.9}'>
-        <h2 id="private-h" class="mo-lt__type">내 돈은 개인 가계부에</h2>
+        <h2 id="private-h" class="mo-lt__type">나만 보기 거래는 나만 봅니다</h2>
       </div>
       <div class="grid" style="margin-top: var(--s-7)">
-        <p class="span-5 t-lead">나만 볼 지출은 개인 가계부에 적습니다. 공유 가계부 달력에서 내 개인 거래 함께 보기를 켜면 내 거래가 따로 표시되고, 두 가계부 금액은 합치지 않습니다. 개인 가계부는 다른 구성원의 목록, 통계, 예산, 정산 어디에도 나오지 않습니다. 화면에서 숨기는 것이 아니라 서버가 처음부터 빼고 보냅니다.</p>
-        <div class="span-6 start-7 sl sl-views" role="img" aria-label="같은 우리집 생활비 가계부를 지민이 개인 거래와 함께 볼 때는 지민의 개인 가계부 거래인 생일 선물이 따로 표시되고, 현우가 볼 때는 보이지 않는 두 목록">
+        <p class="span-5 t-lead">공유 가계부 안에서도 나만 보기로 저장한 거래는 다른 구성원의 목록, 통계, 예산, 정산 어디에도 나오지 않습니다. 화면에서 숨기는 것이 아니라 서버가 처음부터 빼고 보냅니다.</p>
+        <div class="span-6 start-7 sl sl-views" role="img" aria-label="같은 우리집 생활비 가계부를 지민이 볼 때는 지민의 생일 선물 거래가 보이고, 현우가 볼 때는 보이지 않는 두 목록">
           <div class="ui sl-view">
             <div class="sl__head"><span class="ui-avatar" data-tone="2">지</span><span>지민이 볼 때</span></div>
             <ul>
               <li><span>관리비 10월분</span><span class="num">248,000원</span></li>
               <li><span>장보기</span><span class="num">87,400원</span></li>
-              <li class="is-mine"><span>생일 선물 · 개인 가계부</span><span class="num">59,000원</span></li>
+              <li class="is-mine"><span>생일 선물 · 나만 보기</span><span class="num">59,000원</span></li>
               <li><span>인터넷 요금</span><span class="num">33,000원</span></li>
               <li><span>약국</span><span class="num">12,800원</span></li>
               <li><span>외식</span><span class="num">64,000원</span></li>
@@ -534,7 +534,7 @@
         </div>
         <div class="faq span-6 start-7">
           <div class="faq__item"><h3>개인 가계부는 따로 만드나요?</h3><p>아니요. 가입하면 하나 생기고, 다른 사람은 초대할 수 없습니다.</p></div>
-          <div class="faq__item"><h3>개인 가계부 지출도 정산에 들어가나요?</h3><p>아니요. 정산은 공유 가계부의 지출만 계산합니다.</p></div>
+          <div class="faq__item"><h3>나만 보기 거래도 정산에 들어가나요?</h3><p>아니요. 정산은 공유로 저장한 지출만 계산합니다.</p></div>
           <div class="faq__item"><h3>정산한 뒤에 거래를 고칠 수 있나요?</h3><p>정산을 취소하면 고칠 수 있고, 다시 정산하면 새로 기록됩니다.</p></div>
           <div class="faq__item"><h3>여러 가계부 금액을 합쳐서 보여주나요?</h3><p>아니요. 가계부마다 따로 보여주고, 공유 가계부에는 내 부담액을 적습니다.</p></div>
           <div class="faq__item"><h3>영수증 사진을 붙일 수 있나요?</h3><p>아직 안 됩니다. 다음 버전에서 추가할 예정이고, 통화는 지금 원화만 됩니다.</p></div>
@@ -559,7 +559,7 @@
           <a class="nav__logo" href="#top"><img src="favicon.svg" alt="" width="28" height="28" loading="lazy">Shared Ledger</a>
           <p class="footer__lede">개인 가계부와 공유 가계부를 한 계정에서.</p>
         </div>
-        <div class="span-2 start-7 footer__col"><h3>기능</h3><ul><li><a href="#app">거래 목록</a></li><li><a href="#split">부담 나누기</a></li><li><a href="#private">개인 가계부</a></li></ul></div>
+        <div class="span-2 start-7 footer__col"><h3>기능</h3><ul><li><a href="#app">거래 목록</a></li><li><a href="#split">부담 나누기</a></li><li><a href="#private">나만 보기</a></li></ul></div>
         <div class="span-2 start-9 footer__col"><h3>정산</h3><ul><li><a href="#settle">정산과 초대</a></li></ul></div>
         <div class="span-2 start-11 footer__col"><h3>질문</h3><ul><li><a href="#faq">자주 묻는 질문</a></li><li><a href="/login">로그인</a></li></ul></div>
       </div>

@@ -18,7 +18,6 @@ export const queryKeys = {
     list: (bookId: number, filter: object) => ['tx', bookId, 'list', filter] as const,
     detail: (bookId: number, id: number) => ['tx', bookId, 'detail', id] as const,
     calendar: (bookId: number, month: string) => ['tx', bookId, 'calendar', month] as const,
-    privateSummary: (bookId: number) => ['tx', bookId, 'private-summary'] as const,
   },
   invitations: {
     received: () => ['invitations', 'received'] as const,

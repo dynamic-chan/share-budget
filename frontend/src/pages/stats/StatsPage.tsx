@@ -26,7 +26,7 @@ export function StatsPage() {
 
   return (
     <>
-      <PageHeader title="통계" description={shared ? `${book.name} · 함께 보는 거래 기준` : book.name} />
+      <PageHeader title="통계" description={shared ? `${book.name} · 함께 보는 거래 기준 (나만 보기 거래 제외)` : book.name} />
       <div className="mb-4"><MonthNavigator month={month} onChange={setMonth} /></div>
       <div className="grid gap-4 lg:grid-cols-2">
         <MonthlyCard bookId={book.id} month={month} />

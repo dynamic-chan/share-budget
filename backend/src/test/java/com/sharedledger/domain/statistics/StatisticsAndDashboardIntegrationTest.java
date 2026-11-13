@@ -13,7 +13,6 @@ import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -35,7 +34,6 @@ class StatisticsAndDashboardIntegrationTest {
 
     @Autowired private MockMvc mockMvc;
     @Autowired private ObjectMapper objectMapper;
-    @Autowired private JdbcTemplate jdbc;
 
     private TestApi api;
     private TestUser a;
@@ -56,7 +54,7 @@ class StatisticsAndDashboardIntegrationTest {
         Long food = TestApi.longValue(api.get(a, "/api/v1/books/{id}/categories?type=EXPENSE", bookId).andReturn(), "$.data[0].id");
         post(a, tx, tx("EXPENSE", 10_000, "2026-11-03", Map.of("categoryId", food)));
         post(b, tx, tx("EXPENSE", 6_000, "2026-11-05", Map.of()));
-        api.createLegacyPrivate(jdbc, b, bookId, tx("EXPENSE", 50_000, "2026-11-05", Map.of()));   // D-34 이전 데이터
+        post(b, tx, tx("EXPENSE", 50_000, "2026-11-05", Map.of("visibility", "PRIVATE")));
         post(a, tx, tx("INCOME", 3_000, "2026-11-07", Map.of()));
         post(a, tx, tx("EXPENSE", 8_000, "2026-10-20", Map.of()));
 

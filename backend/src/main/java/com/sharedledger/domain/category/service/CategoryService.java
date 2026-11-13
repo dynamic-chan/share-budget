@@ -77,19 +77,6 @@ public class CategoryService {
                 .orElseThrow(() -> new BusinessException(ErrorCode.INVALID_CATEGORY));
     }
 
-    /**
-     * 다른 가계부의 카테고리에 해당하는 이 가계부의 카테고리 (거래 옮기기, D-34).
-     * 시스템 카테고리는 그대로, 사용자 정의는 같은 유형·같은 이름(대소문자 무시)이 있을 때만. 없으면 빈 값(미분류)
-     */
-    @Transactional(readOnly = true)
-    public Optional<Category> matchInBook(Long bookId, Category source) {
-        if (source == null) return Optional.empty();
-        if (source.isSystem()) return source.isDeleted() ? Optional.empty() : Optional.of(source);
-        return categoryRepository.findAvailableForBook(bookId).stream()
-                .filter(c -> c.getType() == source.getType() && c.getName().equalsIgnoreCase(source.getName()))
-                .findFirst();
-    }
-
     /** 시스템 카테고리·다른 가계부 카테고리는 404 로 숨긴다 */
     private Category customOf(Long bookId, Long categoryId) {
         return categoryRepository.findById(categoryId)

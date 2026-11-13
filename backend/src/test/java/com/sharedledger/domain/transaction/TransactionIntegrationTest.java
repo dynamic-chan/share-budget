@@ -62,7 +62,7 @@ class TransactionIntegrationTest {
 
         @Test
         void 다른_구성원은_목록_상세_달력_검색_어디서도_PRIVATE_거래를_볼_수_없다() throws Exception {
-            Long privateTx = api.createLegacyPrivate(jdbc, member, bookId, expense("비밀 선물", 50_000, Map.of()));   // D-34 이전 데이터
+            Long privateTx = create(member, expense("비밀 선물", 50_000, Map.of("visibility", "PRIVATE")));
             Long sharedTx = create(member, expense("공동 장보기", 30_000, Map.of()));
 
             // 작성자 본인: 둘 다 보임
@@ -91,25 +91,15 @@ class TransactionIntegrationTest {
         }
 
         @Test
-        void 기존_PRIVATE_거래를_고쳐도_결제자와_부담자는_작성자_본인이고_공개로_바꿀_수_있다() throws Exception {
-            Long id = api.createLegacyPrivate(jdbc, member, bookId, expense("개인 지출", 10_000, Map.of()));
+        void PRIVATE_거래의_결제자와_부담자는_요청과_무관하게_작성자_본인이다() throws Exception {
+            Long id = create(member, expense("개인 지출", 10_000, Map.of("visibility", "PRIVATE",
+                    "payerId", admin.id(), "shares", List.of(Map.of("userId", admin.id())))));
 
-            MvcResult updated = api.put(member, txUrl + "/{id}", withVersion(expense("개인 지출", 12_000, Map.of("visibility", "PRIVATE",
-                            "payerId", admin.id(), "shares", List.of(Map.of("userId", admin.id())))), 0), id)
-                    .andExpect(status().isOk())
-                    .andExpect(jsonPath("$.data.visibility").value("PRIVATE"))
+            api.get(member, txUrl + "/{id}", id)
                     .andExpect(jsonPath("$.data.payer.userId").value(member.id()))
                     .andExpect(jsonPath("$.data.shares", hasSize(1)))
                     .andExpect(jsonPath("$.data.shares[0].userId").value(member.id()))
-                    .andExpect(jsonPath("$.data.shares[0].amount").value(12000))
-                    .andReturn();
-
-            // 공개로 바꾸면 다른 구성원에게도 보인다 (부담자 생략 → 구성원 전원 1/N)
-            api.put(member, txUrl + "/{id}", withVersion(expense("공동 지출", 12_000, Map.of("visibility", "BOOK")),
-                            TestApi.longValue(updated, "$.data.version")), id)
-                    .andExpect(status().isOk())
-                    .andExpect(jsonPath("$.data.shares", hasSize(2)));
-            api.get(admin, txUrl + "/{id}", id).andExpect(status().isOk());
+                    .andExpect(jsonPath("$.data.shares[0].amount").value(10000));
         }
 
         @Test
@@ -347,85 +337,6 @@ class TransactionIntegrationTest {
             api.post(admin, "/api/v1/books/{id}/payment-methods", Map.of("kind", "CREDIT_CARD", "name", "공용카드"), bookId)
                     .andExpect(status().isCreated());
             api.get(member, "/api/v1/books/{id}/payment-methods", bookId).andExpect(jsonPath("$.data", hasSize(5)));
-        }
-    }
-
-    @Nested
-    @DisplayName("공유 가계부의 나만 보기 정리 (D-34)")
-    class PrivateCleanup {
-
-        @Test
-        void 공유_가계부에는_나만_보기_거래를_새로_만들거나_공개_거래를_바꿀_수_없다() throws Exception {
-            api.post(member, txUrl, expense("비밀", 1_000, Map.of("visibility", "PRIVATE")))
-                    .andExpect(status().isBadRequest())
-                    .andExpect(jsonPath("$.error.code").value("PRIVATE_NOT_ALLOWED_IN_SHARED_BOOK"));
-
-            Long shared = create(member, expense("공용", 1_000, Map.of()));
-            api.put(member, txUrl + "/{id}", withVersion(expense("공용", 1_000, Map.of("visibility", "PRIVATE")), 0), shared)
-                    .andExpect(status().isBadRequest())
-                    .andExpect(jsonPath("$.error.code").value("PRIVATE_NOT_ALLOWED_IN_SHARED_BOOK"));
-            api.get(admin, txUrl + "/{id}", shared).andExpect(jsonPath("$.data.visibility").value("BOOK"));
-        }
-
-        @Test
-        void 내_나만_보기_거래를_개인_가계부로_옮기고_카테고리는_같은_이름만_연결한다() throws Exception {
-            Long food = firstCategory(member, "EXPENSE");   // 시스템 카테고리 → 그대로 연결
-            Long pet = TestApi.longValue(api.post(admin, "/api/v1/books/{id}/categories",
-                    Map.of("type", "EXPENSE", "name", "캠핑장비"), bookId).andExpect(status().isCreated()).andReturn(), "$.data.id");
-            Long lunch = api.createLegacyPrivate(jdbc, member, bookId, expense("점심", 9_000, Map.of("categoryId", food, "memo", "회사 앞")));
-            api.createLegacyPrivate(jdbc, member, bookId, expense("사료", 30_000, Map.of("categoryId", pet)));
-            api.createLegacyPrivate(jdbc, member, bookId, body("INCOME", "용돈", 50_000, Map.of()));
-
-            api.get(member, txUrl + "/private-summary").andExpect(jsonPath("$.data.count").value(3));
-            api.get(admin, txUrl + "/private-summary").andExpect(jsonPath("$.data.count").value(0));
-
-            // 한 건 옮기기: 개인 가계부에 같은 내용으로 생기고, 공유 가계부에서는 사라진다
-            api.post(member, txUrl + "/{id}/move-to-personal", null, lunch)
-                    .andExpect(status().isOk())
-                    .andExpect(jsonPath("$.data.bookId").value(member.personalBookId()))
-                    .andExpect(jsonPath("$.data.visibility").value("PRIVATE"))
-                    .andExpect(jsonPath("$.data.title").value("점심"))
-                    .andExpect(jsonPath("$.data.amount").value(9000))
-                    .andExpect(jsonPath("$.data.transactionDate").value(DATE))
-                    .andExpect(jsonPath("$.data.category.id").value(food))
-                    .andExpect(jsonPath("$.data.memo").value("회사 앞"))
-                    .andExpect(jsonPath("$.data.payer.userId").value(member.id()))
-                    .andExpect(jsonPath("$.data.shares[0].amount").value(9000));
-            api.get(member, txUrl + "/{id}", lunch).andExpect(status().isNotFound());
-
-            // 나머지 모두 옮기기: 개인 가계부에 없는 "캠핑장비" 는 미분류
-            api.post(member, txUrl + "/move-to-personal", null)
-                    .andExpect(status().isOk())
-                    .andExpect(jsonPath("$.data.personalBookId").value(member.personalBookId()))
-                    .andExpect(jsonPath("$.data.moved").value(2))
-                    .andExpect(jsonPath("$.data.uncategorized").value(1));
-            api.get(member, txUrl + "/private-summary").andExpect(jsonPath("$.data.count").value(0));
-            api.get(member, "/api/v1/books/{id}/calendar?month=2026-11", bookId)
-                    .andExpect(jsonPath("$.data.days", hasSize(0)));
-            api.get(member, "/api/v1/books/{id}/calendar?month=2026-11", member.personalBookId())
-                    .andExpect(jsonPath("$.data.expense").value(39000))
-                    .andExpect(jsonPath("$.data.income").value(50000));
-            api.get(member, "/api/v1/books/" + member.personalBookId() + "/transactions?keyword=사료&from=" + DATE + "&to=" + DATE)
-                    .andExpect(jsonPath("$.data.content", hasSize(1)))
-                    .andExpect(jsonPath("$.data.content[0].category").doesNotExist());
-        }
-
-        @Test
-        void 남의_거래나_공개_거래는_옮길_수_없다() throws Exception {
-            Long others = api.createLegacyPrivate(jdbc, member, bookId, expense("남의 것", 1_000, Map.of()));
-            Long shared = create(member, expense("공용", 1_000, Map.of()));
-
-            api.post(admin, txUrl + "/{id}/move-to-personal", null, others)
-                    .andExpect(status().isNotFound()).andExpect(jsonPath("$.error.code").value("TRANSACTION_NOT_FOUND"));
-            api.post(member, txUrl + "/{id}/move-to-personal", null, shared)
-                    .andExpect(status().isBadRequest()).andExpect(jsonPath("$.error.code").value("NOT_MOVABLE_TRANSACTION"));
-            api.post(outsider, txUrl + "/{id}/move-to-personal", null, others)
-                    .andExpect(status().isNotFound()).andExpect(jsonPath("$.error.code").value("BOOK_NOT_FOUND"));
-            api.post(member, "/api/v1/books/" + member.personalBookId() + "/transactions/move-to-personal", null)
-                    .andExpect(status().isBadRequest()).andExpect(jsonPath("$.error.code").value("PERSONAL_BOOK_RESTRICTED"));
-            // 관리자가 "모두 옮기기" 를 해도 남의 거래는 건드리지 않는다
-            api.post(admin, txUrl + "/move-to-personal", null).andExpect(jsonPath("$.data.moved").value(0));
-            api.get(member, txUrl + "/{id}", others).andExpect(status().isOk());
         }
     }
 

@@ -65,9 +65,6 @@ public enum ErrorCode {
     CATEGORY_NOT_FOUND(HttpStatus.NOT_FOUND, "카테고리를 찾을 수 없습니다."),
     PAYMENT_METHOD_NOT_FOUND(HttpStatus.NOT_FOUND, "결제 수단을 찾을 수 없습니다."),
     DUPLICATE_NAME(HttpStatus.CONFLICT, "같은 이름이 이미 있습니다."),
-    // 공유 가계부의 나만 보기 정리 (V2, D-34)
-    PRIVATE_NOT_ALLOWED_IN_SHARED_BOOK(HttpStatus.BAD_REQUEST, "공유 가계부에는 나만 보기 거래를 새로 만들 수 없습니다. 나만 볼 거래는 개인 가계부에 기록해 주세요."),
-    NOT_MOVABLE_TRANSACTION(HttpStatus.BAD_REQUEST, "내가 쓴 나만 보기 거래만 개인 가계부로 옮길 수 있습니다."),
 
     // 예산·정산 (STEP 7)
     BUDGET_NOT_FOUND(HttpStatus.NOT_FOUND, "예산을 찾을 수 없습니다."),

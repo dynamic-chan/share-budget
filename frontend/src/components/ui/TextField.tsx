@@ -27,7 +27,7 @@ export function TextField({ label, error, hint, hintTone = 'muted', className, r
         aria-invalid={error ? true : undefined}
         aria-describedby={message ? messageId : undefined}
         className={cn(
-          'h-12 w-full rounded-xl bg-surface px-4 text-[15px] text-ink ring-1 transition-shadow outline-none',
+          'h-12 w-full rounded-xl bg-surface px-4 text-base text-ink ring-1 transition-shadow outline-none sm:text-[15px]',
           'placeholder:text-ink-subtle focus:ring-2',
           error ? 'ring-expense focus:ring-expense' : 'ring-line focus:ring-accent-strong',
           'disabled:bg-canvas disabled:text-ink-muted',

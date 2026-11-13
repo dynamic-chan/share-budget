@@ -199,7 +199,7 @@ function MoneyInput({ label, value, onChange }: { label: string; value: string; 
           value={value}
           onChange={(e) => onChange(e.target.value)}
           placeholder="0"
-          className="h-11 w-full bg-transparent text-right tabular-nums outline-none"
+          className="h-11 w-full bg-transparent text-right text-base tabular-nums outline-none sm:text-sm"
         />
         <span className="ml-1.5 text-ink-muted">원</span>
       </span>

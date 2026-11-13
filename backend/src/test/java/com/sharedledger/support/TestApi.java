@@ -3,14 +3,11 @@ package com.sharedledger.support;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.nio.charset.StandardCharsets;
-import java.util.HashMap;
-import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.ResultActions;
@@ -63,22 +60,6 @@ public class TestApi {
                 .andExpect(status().isOk())
                 .andReturn();
         return new TestUser(user.id(), user.email(), user.nickname(), read(result, "$.data.accessToken"), user.personalBookId());
-    }
-
-    /**
-     * D-34 이전에 만들어진 "공유 가계부의 PRIVATE 거래"를 재현한다 — 이제 API 로는 새로 만들 수 없다.
-     * 결제자·부담자를 작성자 본인으로 공개 거래를 만든 뒤 DB 에서 공개 범위만 PRIVATE 로 바꾼다 (기존 데이터와 같은 모양).
-     */
-    public Long createLegacyPrivate(JdbcTemplate jdbc, TestUser author, Long bookId, Map<String, Object> body) throws Exception {
-        Map<String, Object> request = new HashMap<>(body);
-        request.remove("visibility");
-        request.put("payerId", author.id());
-        request.put("shareType", "EQUAL");
-        request.put("shares", List.of(Map.of("userId", author.id())));
-        Long id = longValue(post(author, "/api/v1/books/" + bookId + "/transactions", request)
-                .andExpect(status().isCreated()).andReturn(), "$.data.id");
-        jdbc.update("UPDATE ledger.transactions SET visibility = 'PRIVATE' WHERE id = ?", id);
-        return id;
     }
 
     public Long createSharedBook(TestUser owner, String name) throws Exception {

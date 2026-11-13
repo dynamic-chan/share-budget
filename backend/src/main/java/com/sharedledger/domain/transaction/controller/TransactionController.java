@@ -18,8 +18,6 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.sharedledger.domain.transaction.dto.TransactionDtos.CalendarResponse;
-import com.sharedledger.domain.transaction.dto.TransactionDtos.MoveResult;
-import com.sharedledger.domain.transaction.dto.TransactionDtos.PrivateSummary;
 import com.sharedledger.domain.transaction.dto.TransactionDtos.SaveRequest;
 import com.sharedledger.domain.transaction.dto.TransactionDtos.SearchCondition;
 import com.sharedledger.domain.transaction.dto.TransactionDtos.SummaryResponse;
@@ -92,25 +90,6 @@ public class TransactionController {
                                     @PathVariable Long transactionId) {
         transactionService.delete(bookId, transactionId, me.id());
         return ApiResponse.ok();
-    }
-
-    @Operation(summary = "내 나만 보기 거래 건수", description = "이 공유 가계부에 남아 있는 내 PRIVATE 거래 수 (정리 안내용, D-34)")
-    @GetMapping("/transactions/private-summary")
-    public ApiResponse<PrivateSummary> privateSummary(@CurrentUser AuthUser me, @PathVariable Long bookId) {
-        return ApiResponse.ok(transactionService.privateSummary(bookId, me.id()));
-    }
-
-    @Operation(summary = "개인 가계부로 옮기기", description = "공유 가계부의 내 나만 보기 거래 한 건을 개인 가계부로 옮긴다 (D-34). 남의 거래 404, 공개 거래 400")
-    @PostMapping("/transactions/{transactionId}/move-to-personal")
-    public ApiResponse<TransactionResponse> moveToPersonal(@CurrentUser AuthUser me, @PathVariable Long bookId,
-                                                           @PathVariable Long transactionId) {
-        return ApiResponse.ok(transactionService.moveToPersonal(bookId, transactionId, me.id()));
-    }
-
-    @Operation(summary = "나만 보기 거래 모두 개인 가계부로", description = "이 공유 가계부의 내 PRIVATE 거래를 모두 개인 가계부로 옮긴다 (D-34)")
-    @PostMapping("/transactions/move-to-personal")
-    public ApiResponse<MoveResult> moveAllToPersonal(@CurrentUser AuthUser me, @PathVariable Long bookId) {
-        return ApiResponse.ok(transactionService.moveAllToPersonal(bookId, me.id()));
     }
 
     @Operation(summary = "월별 달력", description = "일자별 수입·지출 합계 + 월 합계. month 미지정 시 이번 달 (YYYY-MM)")

@@ -32,8 +32,6 @@ import com.sharedledger.domain.statistics.repository.StatisticsRepository;
 import com.sharedledger.domain.statistics.repository.StatisticsRepository.BookTypeSum;
 import com.sharedledger.domain.transaction.dto.TransactionDtos.CalendarResponse;
 import com.sharedledger.domain.transaction.dto.TransactionDtos.DailySum;
-import com.sharedledger.domain.transaction.dto.TransactionDtos.MoveResult;
-import com.sharedledger.domain.transaction.dto.TransactionDtos.PrivateSummary;
 import com.sharedledger.domain.transaction.dto.TransactionDtos.SaveRequest;
 import com.sharedledger.domain.transaction.dto.TransactionDtos.SearchCondition;
 import com.sharedledger.domain.transaction.dto.TransactionDtos.SummaryResponse;
@@ -97,7 +95,7 @@ public class TransactionService {
     @Transactional
     public TransactionResponse create(Long bookId, Long userId, SaveRequest request) {
         BookMember me = bookAccessService.requireMember(bookId, userId);
-        Draft draft = resolve(me.getBook(), me.getUser(), request, null);
+        Draft draft = resolve(me.getBook(), me.getUser(), request);
 
         Transaction tx = Transaction.create(me.getBook(), request.type(), draft.visibility(), request.title().trim(),
                 draft.amount(), request.transactionDate(), draft.category(), draft.paymentMethod(), draft.payer(),
@@ -132,7 +130,7 @@ public class TransactionService {
         // 행을 잠그고 version 을 즉시 올린다: 동시 수정은 둘 중 하나가 409, 부담 내역만 바뀌어도 version 증가
         entityManager.lock(tx, LockModeType.PESSIMISTIC_FORCE_INCREMENT);
 
-        Draft draft = resolve(me.getBook(), tx.getAuthor(), withDefaultVisibility(request, tx.getVisibility()), tx.getVisibility());
+        Draft draft = resolve(me.getBook(), tx.getAuthor(), withDefaultVisibility(request, tx.getVisibility()));
         tx.update(request.type(), draft.visibility(), request.title().trim(), draft.amount(), request.transactionDate(),
                 draft.category(), draft.paymentMethod(), draft.payer(), draft.shareType(), trimToNull(request.memo()));
         tx.clearShares();
@@ -151,83 +149,6 @@ public class TransactionService {
         requireEditable(tx, me);
         tx.markDeleted(clock.instant());
         audit(userId, bookId, "TRANSACTION_DELETED", tx);
-    }
-
-    // ------------------------------------------------------------------ 나만 보기 → 개인 가계부 (D-34)
-
-    /** 이 공유 가계부에 남아 있는 내 나만 보기 거래 건수 */
-    @Transactional(readOnly = true)
-    public PrivateSummary privateSummary(Long bookId, Long userId) {
-        bookAccessService.requireMember(bookId, userId);
-        return new PrivateSummary(transactionRepository.countMyPrivate(bookId, userId));
-    }
-
-    /**
-     * 공유 가계부의 내 나만 보기 거래 한 건을 개인 가계부로 옮긴다.
-     * 남의 거래(보이지 않음)는 404, 공개 거래는 옮길 수 없다(공유 기록이 사라지므로).
-     */
-    @Transactional
-    public TransactionResponse moveToPersonal(Long bookId, Long transactionId, Long userId) {
-        BookMember me = bookAccessService.requireMember(bookId, userId);
-        BookAccessService.requireShared(me.getBook());
-        List<Transaction> found = transactionRepository.findMyPrivateForUpdate(bookId, userId, transactionId);
-        if (found.isEmpty()) {
-            throw new BusinessException(transactionRepository.findVisible(bookId, transactionId, userId).isPresent()
-                    ? ErrorCode.NOT_MOVABLE_TRANSACTION : ErrorCode.TRANSACTION_NOT_FOUND);
-        }
-        BookMember personal = personalBookOf(userId);
-        Transaction moved = moveOne(found.getFirst(), personal, userId);
-        return TransactionResponse.of(moved, canEdit(moved, personal));
-    }
-
-    /** 공유 가계부의 내 나만 보기 거래를 모두 개인 가계부로 옮긴다 (하나의 트랜잭션) */
-    @Transactional
-    public MoveResult moveAllToPersonal(Long bookId, Long userId) {
-        BookMember me = bookAccessService.requireMember(bookId, userId);
-        BookAccessService.requireShared(me.getBook());
-        BookMember personal = personalBookOf(userId);
-        int uncategorized = 0;
-        List<Transaction> targets = transactionRepository.findMyPrivateForUpdate(bookId, userId, null);
-        for (Transaction tx : targets) {
-            Transaction moved = moveOne(tx, personal, userId);
-            if (tx.getCategory() != null && moved.getCategory() == null) uncategorized++;
-        }
-        return new MoveResult(personal.getBook().getId(), targets.size(), uncategorized);
-    }
-
-    private BookMember personalBookOf(Long userId) {
-        return bookMemberRepository.findActiveWithBookByUserId(userId).stream()
-                .filter(m -> m.getBook().isPersonal())
-                .findFirst()
-                .orElseThrow(() -> new BusinessException(ErrorCode.BOOK_NOT_FOUND));
-    }
-
-    /**
-     * 개인 가계부에 같은 내용의 거래를 새로 만들고 원래 거래는 소프트 삭제한다 (이력 보존).
-     * 카테고리·결제 수단은 개인 가계부에 같은 이름이 있으면 연결, 없으면 비워 둔다(미분류).
-     */
-    private Transaction moveOne(Transaction tx, BookMember personal, Long userId) {
-        if (tx.isLocked()) {
-            throw new BusinessException(ErrorCode.TRANSACTION_LOCKED_BY_SETTLEMENT);
-        }
-        Book target = personal.getBook();
-        Long categoryId = categoryService.matchInBook(target.getId(), tx.getCategory()).map(Category::getId).orElse(null);
-        Long paymentMethodId = paymentMethodService.matchInBook(target.getId(), tx.getPaymentMethod())
-                .map(PaymentMethod::getId).orElse(null);
-        SaveRequest request = new SaveRequest(tx.getType(), Visibility.PRIVATE, tx.getTitle(), tx.getAmount(),
-                tx.getTransactionDate(), categoryId, paymentMethodId, null, null, null, tx.getMemo(), null);
-        Draft draft = resolve(target, personal.getUser(), request, null);
-
-        Transaction moved = Transaction.create(target, tx.getType(), draft.visibility(), tx.getTitle(), draft.amount(),
-                tx.getTransactionDate(), draft.category(), draft.paymentMethod(), draft.payer(), personal.getUser(),
-                draft.shareType(), tx.getMemo());
-        draft.shares().forEach(s -> moved.addShare(s.user(), s.ratio(), s.amount()));
-        transactionRepository.save(moved);
-        tx.markDeleted(clock.instant());
-
-        audit(userId, tx.getBook().getId(), "TRANSACTION_MOVED_TO_PERSONAL", tx);
-        audit(userId, target.getId(), "TRANSACTION_MOVED_IN", moved);
-        return moved;
     }
 
     // ------------------------------------------------------------------ 목록·달력·합계
@@ -289,15 +210,11 @@ public class TransactionService {
     /**
      * 요청을 정책에 맞게 해석·검증한다.
      * 공개 범위가 BOOK 이면 결제자·부담자는 활성 구성원이어야 하고, PRIVATE 이면 작성자 본인으로 고정한다.
-     * 공유 가계부에는 PRIVATE 를 새로 만들 수 없다 (D-34) — 이미 PRIVATE 인 거래(current)를 그대로 고치는 것만 허용.
      */
-    private Draft resolve(Book book, User author, SaveRequest request, Visibility current) {
+    private Draft resolve(Book book, User author, SaveRequest request) {
         BigDecimal amount = MoneyUtils.requireWon(request.amount());
         Visibility visibility = book.isPersonal() ? Visibility.PRIVATE
                 : (request.visibility() == null ? Visibility.BOOK : request.visibility());
-        if (book.isShared() && visibility == Visibility.PRIVATE && current != Visibility.PRIVATE) {
-            throw new BusinessException(ErrorCode.PRIVATE_NOT_ALLOWED_IN_SHARED_BOOK);
-        }
 
         Map<Long, User> participants = visibility == Visibility.BOOK
                 ? bookMemberRepository.findActiveWithUserByBookId(book.getId()).stream()

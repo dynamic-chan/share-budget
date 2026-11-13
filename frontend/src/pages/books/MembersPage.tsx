@@ -103,7 +103,7 @@ function MembersCard({ book }: { book: Book }) {
                     value={m.role}
                     disabled={changeRole.isPending}
                     onChange={(e) => changeRole.mutate({ memberId: m.memberId, role: e.target.value as MemberRole })}
-                    className="h-10 rounded-lg bg-surface px-2 text-sm ring-1 ring-line"
+                    className="h-10 rounded-lg bg-surface px-2 text-base ring-1 ring-line sm:text-sm"
                   >
                     <option value="ADMIN">관리자</option>
                     <option value="MEMBER">구성원</option>
@@ -203,7 +203,7 @@ function InvitationsCard({ book }: { book: Book }) {
               <select
                 value={maxUses}
                 onChange={(e) => setMaxUses(e.target.value)}
-                className="h-11 w-full rounded-xl bg-surface px-3 ring-1 ring-line"
+                className="h-11 w-full rounded-xl bg-surface px-3 text-base ring-1 ring-line sm:text-sm"
               >
                 {MAX_USES_OPTIONS.map((o) => (
                   <option key={o.value} value={o.value}>{o.label}</option>
@@ -215,7 +215,7 @@ function InvitationsCard({ book }: { book: Book }) {
               <select
                 value={expiresInDays}
                 onChange={(e) => setExpiresInDays(Number(e.target.value))}
-                className="h-11 w-full rounded-xl bg-surface px-3 ring-1 ring-line"
+                className="h-11 w-full rounded-xl bg-surface px-3 text-base ring-1 ring-line sm:text-sm"
               >
                 {EXPIRES_OPTIONS.map((d) => (
                   <option key={d} value={d}>{d}일</option>
@@ -238,7 +238,7 @@ function InvitationsCard({ book }: { book: Book }) {
                   value={inviteUrl(created.code)}
                   aria-label="초대 링크"
                   onFocus={(e) => e.currentTarget.select()}
-                  className="h-11 min-w-0 flex-1 rounded-lg bg-surface px-3 text-sm ring-1 ring-line"
+                  className="h-11 min-w-0 flex-1 rounded-lg bg-surface px-3 text-base ring-1 ring-line sm:text-sm"
                 />
                 <CopyButton value={inviteUrl(created.code)} label="링크 복사" />
               </div>
