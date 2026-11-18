@@ -100,15 +100,27 @@ app:
       email-check-per-minute: 30
       refresh-per-minute: 60
       password-reset-per-ten-minutes: 10   # 재설정 요청·확인 각각 (D-31)
+      oauth-per-minute: 30                 # 간편 로그인 시작·콜백 (D-37)
   # 비밀번호 재설정 (D-31)
   password-reset:
     ttl: 30m
     resend-after: 60s    # 같은 계정으로 다시 보내기까지
     max-per-hour: 5
+  # 간편 로그인 (D-37). 클라이언트 ID 가 비어 있는 제공자는 꺼진다. 등록 절차: docs/DEPLOYMENT.md
+  oauth:
+    public-url: ${APP_PUBLIC_URL:http://localhost:5173}
+    flow-ttl: 10m          # 로그인 시작 ~ 콜백, 콜백 ~ 가입 완료
+    kakao:
+      client-id: ${KAKAO_CLIENT_ID:}
+      client-secret: ${KAKAO_CLIENT_SECRET:}
+      admin-key: ${KAKAO_ADMIN_KEY:}
+    google:
+      client-id: ${GOOGLE_CLIENT_ID:}
+      client-secret: ${GOOGLE_CLIENT_SECRET:}
   # 서비스 메일. SMTP 접속은 아래 spring.mail (MAIL_HOST 가 없으면 개발용으로 로그에 남김)
   mail:
     from: ${MAIL_FROM:${MAIL_USERNAME:}}
-    from-name: Shared Ledger
+    from-name: 같이가
     public-url: ${APP_PUBLIC_URL:http://localhost:5173}
     require-smtp: false
   auth:

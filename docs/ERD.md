@@ -151,6 +151,7 @@ erDiagram
 erDiagram
     users ||--o{ refresh_tokens : "issues"
     users ||--o{ password_reset_tokens : "requests"
+    users ||--o{ user_social_accounts : "logs in with"
     users ||--|| user_settings : "has"
     books |o--o{ user_settings : "default_book_id"
     users ||--o{ audit_logs : "actor"
@@ -174,6 +175,14 @@ erDiagram
         varchar token_hash UK "SHA-256, 30분 1회용"
         timestamptz expires_at
         timestamptz used_at
+    }
+    user_social_accounts {
+        bigint id PK
+        bigint user_id FK "UK(user_id, provider)"
+        varchar provider "KAKAO, GOOGLE"
+        varchar provider_user_id "UK(provider, provider_user_id)"
+        varchar email "참고용"
+        timestamptz linked_at
     }
     user_settings {
         bigint user_id PK

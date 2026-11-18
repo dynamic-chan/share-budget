@@ -1,17 +1,20 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState, type FormEvent } from 'react'
-import { useNavigate } from 'react-router'
+import { useLocation, useNavigate } from 'react-router'
 import { toApiError } from '@/api/client'
 import { applySession, clearSession } from '@/api/session'
-import { usersApi, type Theme } from '@/api/users'
+import { usersApi, type LoginMethods, type OAuthProviderId, type Theme } from '@/api/users'
 import { SegmentedControl } from '@/components/ui/SegmentedControl'
 import { applyTheme, storedTheme } from '@/lib/theme'
 import { PageHeader } from '@/components/layout/PageHeader'
 import { Button } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { FormAlert } from '@/components/ui/FormAlert'
 import { Icon } from '@/components/ui/Icon'
+import { ErrorState, LoadingState } from '@/components/ui/StateViews'
 import { TextField } from '@/components/ui/TextField'
+import { ProviderLogo } from '@/features/auth/SocialLoginButtons'
 import { useLogout } from '@/features/auth/useLogout'
 import { useInstallApp } from '@/features/pwa/useInstallApp'
 import { compactErrors, PASSWORD_HINT, validateNickname, validatePassword } from '@/lib/validation'
@@ -21,8 +24,10 @@ export function SettingsPage() {
   return (
     <>
       <PageHeader title="설정" />
-      <div className="grid gap-4 lg:grid-cols-2">
+      {/* grid-cols-1(minmax(0,1fr)): 긴 이메일 등이 카드를 화면 밖으로 밀어내지 않게 */}
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <ProfileSection />
+        <LoginMethodsSection />
         <AppearanceSection />
         <InstallSection />
         <PasswordSection />
@@ -54,7 +59,7 @@ function ProfileSection() {
   return (
     <Card title="프로필">
       <form noValidate onSubmit={onSubmit} className="space-y-4">
-        <TextField label="이메일" value={user?.email ?? ''} disabled readOnly />
+        <TextField label="이메일" value={user?.email ?? '없음 (간편 로그인 계정)'} disabled readOnly />
         <TextField
           label="닉네임"
           maxLength={30}
@@ -74,6 +79,97 @@ function ProfileSection() {
       </form>
     </Card>
   )
+}
+
+const LOGIN_METHODS_KEY = ['login-methods']
+
+/** 로그인 수단 (D-37): 이메일·비밀번호와 카카오·구글 연결 상태. 연결은 제공자 화면을 다녀와 /oauth/result 로 돌아온다 */
+function LoginMethodsSection() {
+  const notice = (useLocation().state as { notice?: string } | null)?.notice
+  const queryClient = useQueryClient()
+  const methods = useQuery({ queryKey: LOGIN_METHODS_KEY, queryFn: usersApi.loginMethods })
+  const [unlinking, setUnlinking] = useState<LoginMethods['providers'][number] | null>(null)
+
+  const link = useMutation({
+    mutationFn: (provider: OAuthProviderId) => usersApi.startLink(provider, '/settings'),
+    onSuccess: ({ authorizationUrl }) => window.location.assign(authorizationUrl),
+  })
+  const unlink = useMutation({
+    mutationFn: usersApi.unlink,
+    onSuccess: () => {
+      setUnlinking(null)
+      void queryClient.invalidateQueries({ queryKey: LOGIN_METHODS_KEY })
+    },
+  })
+
+  return (
+    <Card title="로그인 수단">
+      {notice && <div className="mb-4"><FormAlert tone="info">{notice}</FormAlert></div>}
+      {methods.isPending && <LoadingState lines={2} />}
+      {methods.isError && <ErrorState message={toApiError(methods.error).message} onRetry={() => void methods.refetch()} />}
+      {methods.data && (
+        <ul className="divide-y divide-line">
+          <li className="flex items-center gap-3 py-3">
+            <span className="grid size-9 shrink-0 place-items-center rounded-full bg-canvas text-ink-muted">
+              <Icon name="mail" size={18} />
+            </span>
+            <div className="min-w-0 flex-1 text-sm">
+              <p className="font-semibold">이메일·비밀번호</p>
+              {methods.data.email && <p className="truncate text-ink-muted">{methods.data.email}</p>}
+              <p className="text-ink-muted">{passwordMethodText(methods.data)}</p>
+            </div>
+          </li>
+          {methods.data.providers.map((p) => (
+            <li key={p.provider} className="flex items-center gap-3 py-3">
+              <span
+                className={
+                  p.provider === 'kakao'
+                    ? 'grid size-9 shrink-0 place-items-center rounded-full bg-kakao text-on-kakao'
+                    : 'grid size-9 shrink-0 place-items-center rounded-full bg-surface ring-1 ring-line'
+                }
+              >
+                <ProviderLogo provider={p.provider} size={18} />
+              </span>
+              <div className="min-w-0 flex-1 text-sm">
+                <p className="font-semibold">{p.label}</p>
+                <p className="truncate text-ink-muted">
+                  {p.linked ? (p.email ?? '연결됨') : p.enabled ? '연결되지 않음' : '지금은 연결할 수 없어요'}
+                </p>
+              </div>
+              {p.linked ? (
+                <Button variant="ghost" onClick={() => setUnlinking(p)}>해제</Button>
+              ) : (
+                <Button variant="secondary" disabled={!p.enabled || link.isPending} onClick={() => link.mutate(p.provider)}>
+                  연결
+                </Button>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+      {link.isError && <div className="mt-3"><FormAlert>{toApiError(link.error).message}</FormAlert></div>}
+
+      <ConfirmDialog
+        open={unlinking != null}
+        title={`${unlinking?.label ?? ''} 연결을 해제할까요?`}
+        description="해제하면 이 계정으로는 더 이상 로그인할 수 없어요. 언제든 다시 연결할 수 있어요."
+        confirmLabel="해제하기"
+        pending={unlink.isPending}
+        onConfirm={() => unlinking && unlink.mutate(unlinking.provider)}
+        onClose={() => {
+          setUnlinking(null)
+          unlink.reset()
+        }}
+      >
+        {unlink.error && <FormAlert>{toApiError(unlink.error).message}</FormAlert>}
+      </ConfirmDialog>
+    </Card>
+  )
+}
+
+function passwordMethodText(m: LoginMethods) {
+  if (!m.email) return '이메일이 없는 계정이라 쓸 수 없어요'
+  return m.hasPassword ? '사용 중' : '비밀번호를 만들면 쓸 수 있어요'
 }
 
 const THEME_OPTIONS = [
@@ -149,6 +245,79 @@ type PasswordField = 'currentPassword' | 'newPassword' | 'confirm'
 const EMPTY_PASSWORDS: Record<PasswordField, string> = { currentPassword: '', newPassword: '', confirm: '' }
 
 function PasswordSection() {
+  const user = useAuthStore((s) => s.user)
+  if (user && !user.hasPassword) {
+    return user.email ? <CreatePasswordSection /> : null
+  }
+  return <ChangePasswordSection />
+}
+
+/** 간편 로그인 전용 계정의 비밀번호 만들기 → 이메일 + 비밀번호로도 로그인할 수 있게 된다 */
+function CreatePasswordSection() {
+  const queryClient = useQueryClient()
+  const [form, setForm] = useState({ newPassword: '', confirm: '' })
+  const [errors, setErrors] = useState<{ newPassword?: string; confirm?: string }>({})
+
+  const create = useMutation({
+    mutationFn: usersApi.createPassword,
+    onSuccess: (auth) => {
+      applySession(auth)
+      void queryClient.invalidateQueries({ queryKey: LOGIN_METHODS_KEY })
+    },
+    onError: (e) => setErrors(toApiError(e).fieldErrorMap),
+  })
+
+  const onSubmit = (event: FormEvent) => {
+    event.preventDefault()
+    const next = compactErrors({
+      newPassword: validatePassword(form.newPassword),
+      confirm: form.newPassword !== form.confirm ? '비밀번호가 일치하지 않습니다.' : undefined,
+    })
+    setErrors(next)
+    if (Object.keys(next).length === 0) create.mutate({ newPassword: form.newPassword })
+  }
+
+  const serverError = create.isError && toApiError(create.error).fieldErrors.length === 0 ? toApiError(create.error).message : null
+
+  return (
+    <Card title="비밀번호 만들기">
+      <form noValidate onSubmit={onSubmit} className="space-y-4">
+        <p className="text-sm text-ink-muted">간편 로그인으로 가입한 계정이에요. 비밀번호를 만들면 이메일로도 로그인할 수 있어요.</p>
+        {serverError && <FormAlert>{serverError}</FormAlert>}
+        <TextField
+          label="새 비밀번호"
+          type="password"
+          autoComplete="new-password"
+          maxLength={64}
+          value={form.newPassword}
+          onChange={(e) => {
+            setForm((f) => ({ ...f, newPassword: e.target.value }))
+            setErrors((er) => ({ ...er, newPassword: undefined }))
+          }}
+          error={errors.newPassword}
+          hint={PASSWORD_HINT}
+        />
+        <TextField
+          label="새 비밀번호 확인"
+          type="password"
+          autoComplete="new-password"
+          maxLength={64}
+          value={form.confirm}
+          onChange={(e) => {
+            setForm((f) => ({ ...f, confirm: e.target.value }))
+            setErrors((er) => ({ ...er, confirm: undefined }))
+          }}
+          error={errors.confirm}
+        />
+        <Button type="submit" disabled={create.isPending}>
+          {create.isPending ? '만드는 중…' : '비밀번호 만들기'}
+        </Button>
+      </form>
+    </Card>
+  )
+}
+
+function ChangePasswordSection() {
   const [form, setForm] = useState(EMPTY_PASSWORDS)
   const [errors, setErrors] = useState<Partial<Record<PasswordField, string>>>({})
 
@@ -225,6 +394,7 @@ function PasswordSection() {
 }
 
 function AccountSection() {
+  const needsPassword = useAuthStore((s) => s.user?.hasPassword ?? true)
   const navigate = useNavigate()
   const logout = useLogout()
   const [withdrawOpen, setWithdrawOpen] = useState(false)
@@ -248,6 +418,10 @@ function AccountSection() {
 
   const onWithdraw = (event: FormEvent) => {
     event.preventDefault()
+    if (!needsPassword) {
+      withdraw.mutate({})
+      return
+    }
     if (!password) {
       setError('비밀번호를 입력해 주세요.')
       return
@@ -279,17 +453,21 @@ function AccountSection() {
             </ul>
           </div>
           {blockedMessage && <FormAlert>{blockedMessage}</FormAlert>}
-          <TextField
-            label="비밀번호 확인"
-            type="password"
-            autoComplete="current-password"
-            value={password}
-            onChange={(e) => {
-              setPassword(e.target.value)
-              setError(undefined)
-            }}
-            error={error}
-          />
+          {needsPassword ? (
+            <TextField
+              label="비밀번호 확인"
+              type="password"
+              autoComplete="current-password"
+              value={password}
+              onChange={(e) => {
+                setPassword(e.target.value)
+                setError(undefined)
+              }}
+              error={error}
+            />
+          ) : (
+            <p className="text-sm text-ink-muted">연결된 간편 로그인도 함께 해제돼요. 탈퇴하면 되돌릴 수 없어요.</p>
+          )}
           <div className="flex flex-wrap gap-3">
             <Button type="submit" variant="danger" disabled={withdraw.isPending}>
               {withdraw.isPending ? '처리 중…' : '탈퇴하기'}

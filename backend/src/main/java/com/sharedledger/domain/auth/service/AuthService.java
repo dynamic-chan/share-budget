@@ -1,30 +1,20 @@
 package com.sharedledger.domain.auth.service;
 
 import java.time.Clock;
-import java.time.Instant;
 import java.util.Map;
 import java.util.Optional;
 
-import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import com.sharedledger.domain.audit.service.AuditLogService;
 import com.sharedledger.domain.auth.entity.RevokeReason;
 import com.sharedledger.domain.auth.dto.EmailAvailabilityResponse;
 import com.sharedledger.domain.auth.dto.LoginRequest;
 import com.sharedledger.domain.auth.dto.SignupRequest;
 import com.sharedledger.domain.auth.service.SessionIssuer.AuthSession;
-import com.sharedledger.domain.book.entity.Book;
-import com.sharedledger.domain.book.entity.BookMember;
-import com.sharedledger.domain.book.repository.BookMemberRepository;
-import com.sharedledger.domain.book.repository.BookRepository;
-import com.sharedledger.domain.user.entity.LegalTerms;
 import com.sharedledger.domain.user.entity.User;
-import com.sharedledger.domain.user.entity.UserSetting;
 import com.sharedledger.domain.user.repository.UserRepository;
-import com.sharedledger.domain.user.repository.UserSettingRepository;
 import com.sharedledger.global.error.BusinessException;
 import com.sharedledger.global.error.ErrorCode;
 import com.sharedledger.global.security.ratelimit.LoginAttemptService;
@@ -34,40 +24,31 @@ import com.sharedledger.global.security.ratelimit.LoginAttemptService;
 public class AuthService {
 
     private final UserRepository userRepository;
-    private final UserSettingRepository userSettingRepository;
-    private final BookRepository bookRepository;
-    private final BookMemberRepository bookMemberRepository;
+    private final AccountRegistrar accountRegistrar;
     private final PasswordEncoder passwordEncoder;
     private final RefreshTokenService refreshTokenService;
     private final SessionIssuer sessionIssuer;
-    private final AuditLogService auditLogService;
     private final Clock clock;
     private final LoginAttemptService loginAttemptService;
 
     /** 존재하지 않는 이메일로 로그인해도 BCrypt 비교 시간을 같게 만들어 가입 여부를 숨긴다. */
     private final String dummyPasswordHash;
 
-    @SuppressWarnings("java:S107")
-    public AuthService(UserRepository userRepository, UserSettingRepository userSettingRepository,
-                       BookRepository bookRepository, BookMemberRepository bookMemberRepository,
-                       PasswordEncoder passwordEncoder, RefreshTokenService refreshTokenService,
-                       SessionIssuer sessionIssuer, AuditLogService auditLogService, Clock clock,
+    public AuthService(UserRepository userRepository, AccountRegistrar accountRegistrar, PasswordEncoder passwordEncoder,
+                       RefreshTokenService refreshTokenService, SessionIssuer sessionIssuer, Clock clock,
                        LoginAttemptService loginAttemptService) {
         this.userRepository = userRepository;
-        this.userSettingRepository = userSettingRepository;
-        this.bookRepository = bookRepository;
-        this.bookMemberRepository = bookMemberRepository;
+        this.accountRegistrar = accountRegistrar;
         this.passwordEncoder = passwordEncoder;
         this.refreshTokenService = refreshTokenService;
         this.sessionIssuer = sessionIssuer;
-        this.auditLogService = auditLogService;
         this.clock = clock;
         this.loginAttemptService = loginAttemptService;
         this.dummyPasswordHash = passwordEncoder.encode("timing-equalizer-not-a-real-password");
     }
 
     /**
-     * 회원가입 = 사용자 + 개인 가계부(원본 4-1) + 개인 가계부 ADMIN 구성원 + 기본 설정을 한 트랜잭션으로 만든다.
+     * 회원가입 = 사용자 + 개인 가계부(원본 4-1) + 개인 가계부 ADMIN 구성원 + 기본 설정을 한 트랜잭션으로 만든다 ({@link AccountRegistrar}).
      * 가입 후 바로 로그인 상태가 되도록 세션을 발급한다.
      */
     @Transactional
@@ -78,22 +59,7 @@ public class AuthService {
         }
 
         User user = User.create(email, passwordEncoder.encode(request.password()), request.nickname().trim());
-        user.agreeToTerms(LegalTerms.CURRENT_VERSION, clock.instant());
-        try {
-            userRepository.saveAndFlush(user);
-        } catch (DataIntegrityViolationException e) {
-            // 동시에 같은 이메일로 가입한 경우 (uk_users_email)
-            throw new BusinessException(ErrorCode.DUPLICATE_EMAIL);
-        }
-
-        Instant now = clock.instant();
-        Book personalBook = bookRepository.save(Book.personal(user));
-        bookMemberRepository.save(BookMember.owner(personalBook, user, now));
-        UserSetting setting = UserSetting.defaults(user.getId());
-        setting.changeDefaultBook(personalBook.getId());
-        userSettingRepository.save(setting);
-
-        auditLogService.record(user.getId(), personalBook.getId(), "USER_SIGNED_UP", "USER", user.getId(), Map.of());
+        accountRegistrar.register(user, Map.of());
         return sessionIssuer.start(user, client);
     }
 
@@ -112,10 +78,11 @@ public class AuthService {
         loginAttemptService.checkAllowed(email, client.ipAddress());
 
         Optional<User> found = userRepository.findByEmailAndDeletedAtIsNull(email);
+        // 비밀번호가 없는 소셜 전용 계정도 같은 시간이 걸리도록 더미 해시와 비교하고, 결과와 관계없이 실패시킨다
         String hash = found.map(User::getPasswordHash).orElse(dummyPasswordHash);
         boolean passwordMatches = passwordEncoder.matches(request.password(), hash);
 
-        Optional<User> authenticated = found.filter(u -> passwordMatches && u.isActive());
+        Optional<User> authenticated = found.filter(u -> u.hasPassword() && passwordMatches && u.isActive());
         if (authenticated.isEmpty()) {
             loginAttemptService.recordFailure(email, client.ipAddress());
             throw new BusinessException(ErrorCode.INVALID_CREDENTIALS);

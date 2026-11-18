@@ -26,7 +26,7 @@ export function UserMenu() {
         </span>
         <span className="min-w-0">
           <span className="block truncate text-sm font-semibold text-ink">{user.nickname}</span>
-          <span className="block truncate text-xs text-ink-subtle">{user.email}</span>
+          <span className="block truncate text-xs text-ink-subtle">{user.email ?? '간편 로그인 계정'}</span>
         </span>
       </NavLink>
       <button

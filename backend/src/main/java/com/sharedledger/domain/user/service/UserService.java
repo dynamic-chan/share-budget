@@ -11,6 +11,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.sharedledger.domain.audit.service.AuditLogService;
+import com.sharedledger.domain.auth.oauth.service.SocialAccountService;
 import com.sharedledger.domain.auth.entity.RevokeReason;
 import com.sharedledger.domain.auth.service.ClientInfo;
 import com.sharedledger.domain.auth.service.RefreshTokenService;
@@ -44,6 +45,7 @@ public class UserService {
     private final RefreshTokenService refreshTokenService;
     private final SessionIssuer sessionIssuer;
     private final AuditLogService auditLogService;
+    private final SocialAccountService socialAccountService;
     private final Clock clock;
 
     @Transactional(readOnly = true)
@@ -64,6 +66,9 @@ public class UserService {
     @Transactional
     public AuthSession changePassword(Long userId, UserRequests.ChangePassword request, ClientInfo client) {
         User user = userReader.getActiveUser(userId);
+        if (!user.hasPassword()) {
+            throw new BusinessException(ErrorCode.PASSWORD_NOT_SET);
+        }
         if (!passwordEncoder.matches(request.currentPassword(), user.getPasswordHash())) {
             throw new BusinessException(ErrorCode.PASSWORD_MISMATCH);
         }
@@ -78,18 +83,38 @@ public class UserService {
     }
 
     /**
+     * 소셜로만 가입한 계정의 비밀번호 만들기. 이메일이 있으면 이메일 + 비밀번호로도 로그인할 수 있게 된다.
+     * 다른 기기의 세션은 그대로 두고 현재 기기에 새 세션을 발급한다(비밀번호 변경과 같은 응답 형식).
+     */
+    @Transactional
+    public AuthSession createPassword(Long userId, UserRequests.CreatePassword request, ClientInfo client) {
+        User user = userReader.getActiveUser(userId);
+        if (user.hasPassword()) {
+            throw new BusinessException(ErrorCode.PASSWORD_ALREADY_SET);
+        }
+        if (user.getEmail() == null) {
+            throw new BusinessException(ErrorCode.PASSWORD_REQUIRES_EMAIL);
+        }
+        user.changePasswordHash(passwordEncoder.encode(request.newPassword()));
+        auditLogService.record(userId, null, "PASSWORD_CREATED", "USER", userId, Map.of());
+        return sessionIssuer.start(user, client);
+    }
+
+    /**
      * 회원 탈퇴 (D-13).
      * <ul>
      *   <li>다른 활성 구성원이 있는 공유 가계부의 유일한 ADMIN 이면 탈퇴 불가 → 위임 필요</li>
      *   <li>개인 가계부와 혼자 남은 공유 가계부는 소프트 삭제</li>
      *   <li>그 외 공유 가계부에서는 나가기(LEFT). 과거 거래·정산 기록은 유지</li>
-     *   <li>사용자 정보 익명화 + 모든 Refresh Token 폐기</li>
+     *   <li>사용자 정보 익명화 + 모든 Refresh Token 폐기 + 소셜 연결 삭제·제공자 연결 끊기(D-37)</li>
+     *   <li>비밀번호가 있으면 재확인, 소셜 전용 계정은 로그인 상태로 확인한다</li>
      * </ul>
      */
     @Transactional
     public void withdraw(Long userId, UserRequests.Withdraw request) {
         User user = userReader.getActiveUser(userId);
-        if (!passwordEncoder.matches(request.password(), user.getPasswordHash())) {
+        if (user.hasPassword() && (request.password() == null
+                || !passwordEncoder.matches(request.password(), user.getPasswordHash()))) {
             throw new BusinessException(ErrorCode.PASSWORD_MISMATCH);
         }
 
@@ -114,6 +139,7 @@ public class UserService {
             membership.leave(now);
         }
         user.withdraw(now);
+        socialAccountService.removeAllForWithdrawal(userId);
         auditLogService.record(userId, null, "USER_WITHDRAWN", "USER", userId,
                 Map.of("leftBooks", memberships.size()));
         refreshTokenService.revokeAllForUser(userId, RevokeReason.WITHDRAWN);

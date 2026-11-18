@@ -1,8 +1,8 @@
 {
   "id": "/",
-  "name": "Shared Ledger",
-  "short_name": "Shared Ledger",
-  "description": "개인 가계부와 공유 가계부를 함께 관리하는 Shared Ledger",
+  "name": "같이가 - 함께 쓰는 공유 가계부",
+  "short_name": "같이가",
+  "description": "개인 가계부와 공유 가계부를 한 곳에서 쓰고 정산까지 계산하는 같이가",
   "lang": "ko",
   "dir": "ltr",
   "start_url": "/",

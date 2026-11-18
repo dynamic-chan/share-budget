@@ -5,18 +5,18 @@ import { LEGAL_EFFECTIVE_DATE, OPERATOR, PRIVACY, TERMS, type LegalSection } fro
 /** 이용약관·개인정보처리방침 (D-32). 로그인 없이 볼 수 있다 */
 function LegalLayout({ title, sections, children }: { title: string; sections: LegalSection[]; children?: ReactNode }) {
   useEffect(() => {
-    document.title = `${title} · Shared Ledger`
+    document.title = `${title} · 같이가`
     return () => {
-      document.title = 'Shared Ledger'
+      document.title = '같이가'
     }
   }, [title])
 
   return (
     <div className="min-h-dvh px-4 pt-[max(2.5rem,env(safe-area-inset-top))] pb-16">
       <div className="mx-auto max-w-2xl">
-        <Link to="/" className="inline-flex items-center gap-2" aria-label="Shared Ledger 홈">
+        <Link to="/" className="inline-flex items-center gap-2" aria-label="같이가 홈">
           <img src="/favicon.svg" alt="" className="size-7" />
-          <span className="font-bold tracking-tight">Shared Ledger</span>
+          <span className="font-bold tracking-tight">같이가</span>
         </Link>
 
         <main className="mt-8 rounded-card bg-surface p-6 shadow-card ring-1 ring-line sm:p-10">

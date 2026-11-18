@@ -30,7 +30,7 @@ public class PasswordResetMailer {
     public void send(PasswordResetRequested event) {
         String link = mailService.publicUrl() + "/reset-password#token=" + event.rawToken();
         String text = """
-                %s님, Shared Ledger 비밀번호 재설정을 요청하셨습니다.
+                %s님, 같이가 비밀번호 재설정을 요청하셨습니다.
 
                 아래 링크에서 새 비밀번호를 정해 주세요. 링크는 %d분 동안 한 번만 쓸 수 있습니다.
 
@@ -39,7 +39,7 @@ public class PasswordResetMailer {
                 직접 요청하지 않았다면 이 메일을 무시하세요. 비밀번호는 바뀌지 않습니다.
                 """.formatted(event.nickname(), event.ttlMinutes(), link);
         try {
-            mailService.send(event.email(), "[Shared Ledger] 비밀번호 재설정 안내", text);
+            mailService.send(event.email(), "[같이가] 비밀번호 재설정 안내", text);
         } catch (RuntimeException e) {
             // 응답은 이미 나갔다. 사용자는 다시 요청할 수 있으므로 기록만 남긴다
             log.error("비밀번호 재설정 메일 발송 실패: to={}", event.email(), e);

@@ -1,5 +1,5 @@
-import { request } from './client'
-import type { UserResponse } from './users'
+import { apiClient, request } from './client'
+import type { OAuthProviderId, UserResponse } from './users'
 
 export interface AuthResponse {
   accessToken: string
@@ -15,6 +15,16 @@ export interface SignupBody {
   nickname: string
   /** 이용약관·개인정보 수집·이용 동의 (필수, D-32) */
   agreedToTerms: boolean
+}
+
+/** 간편 로그인 가입 화면 정보 (가입 티켓 쿠키 기준, D-37) */
+export interface OAuthSignupInfo {
+  provider: OAuthProviderId
+  label: string
+  /** 제공자가 확인한 이메일. 없으면 이메일 없이 가입 (D-38) */
+  email: string | null
+  nickname: string | null
+  next: string
 }
 
 /** 인증 API 는 401 이어도 토큰 재발급을 시도하지 않는다 (skipAuthRefresh) */
@@ -38,4 +48,21 @@ export const authApi = {
   /** 메일 링크의 토큰으로 새 비밀번호 설정. 성공하면 모든 기기에서 로그아웃된다 */
   confirmPasswordReset: (body: { token: string; newPassword: string }) =>
     request<null>({ method: 'POST', url: '/auth/password-reset/confirm', data: body, skipAuthRefresh: true }),
+
+  /** 키가 설정된 간편 로그인 제공자 */
+  oauthProviders: () =>
+    request<{ provider: OAuthProviderId; label: string }[]>({ method: 'GET', url: '/auth/oauth/providers', skipAuthRefresh: true }),
+  oauthSignupInfo: () => request<OAuthSignupInfo>({ method: 'GET', url: '/auth/oauth/signup', skipAuthRefresh: true }),
+  oauthSignup: (body: { nickname: string; agreedToTerms: boolean }) =>
+    request<AuthResponse>({ method: 'POST', url: '/auth/oauth/signup', data: body, skipAuthRefresh: true }),
+}
+
+/**
+ * 간편 로그인 시작 주소. API 호출이 아니라 페이지 이동으로 연다 (서버가 제공자 동의 화면으로 302).
+ * 끝나면 서버가 /oauth/result 로 돌려보낸다.
+ */
+export function oauthAuthorizeUrl(provider: OAuthProviderId, next?: string | null) {
+  const base = apiClient.defaults.baseURL ?? '/api/v1'
+  const query = next ? `?next=${encodeURIComponent(next)}` : ''
+  return `${base}/auth/oauth/${provider}/authorize${query}`
 }

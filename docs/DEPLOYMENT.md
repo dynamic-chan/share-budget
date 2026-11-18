@@ -106,6 +106,30 @@ Oracle 가입 전에 AWS 에서 먼저 써 보는 경우. **§0.2(DuckDNS)·§0.
 
 **정리할 때** (Oracle 로 옮긴 뒤): DuckDNS IP 를 새 서버로 바꾸고 동작 확인 → EC2 인스턴스 종료 → 탄력적 IP 릴리스 → 남은 볼륨·스냅샷 삭제 → Supabase 네트워크 제한의 IP 교체
 
+### 0.6 간편 로그인 키 (V2, D-37)
+키를 넣지 않은 제공자는 로그인 화면에 버튼이 나오지 않고 API 도 꺼진다 — 키 없이 배포해도 기존 기능에는 영향이 없다.
+콜백 주소는 `APP_PUBLIC_URL` + `/api/v1/auth/oauth/{kakao|google}/callback` 이다 (개발: `http://localhost:5173/...`, Vite 프록시를 거친다).
+
+**카카오** — https://developers.kakao.com
+1. 내 애플리케이션 → 애플리케이션 추가 (앱 이름 **같이가**, 회사명은 운영자 이름, 아이콘은 `branding/kakao-icon-128.png` — 250KB 미만·128×128 이하 권장)
+2. 앱 설정 > 앱 > 일반: 비즈 앱 전환 — **개인 개발자 비즈 앱**(본인인증 + 카카오비즈니스 통합 서비스 약관 동의). 이메일을 필수 동의로 받기 위해 필요
+3. 플랫폼 > Web: 사이트 도메인 `https://dynamic-share.duckdns.org`, `http://localhost:5173`
+4. 카카오 로그인: 활성화 ON, Redirect URI 두 개 등록
+   - `https://dynamic-share.duckdns.org/api/v1/auth/oauth/kakao/callback`
+   - `http://localhost:5173/api/v1/auth/oauth/kakao/callback`
+5. 카카오 로그인 > 동의항목: 닉네임(필수), 카카오계정(이메일)(필수 — 비즈 앱 전환 후 선택 가능)
+6. 카카오 로그인 > 보안: Client Secret 코드 생성 + 사용함 (권장)
+7. 키 → `backend.env`: `KAKAO_CLIENT_ID`=REST API 키, `KAKAO_CLIENT_SECRET`=Client Secret, `KAKAO_ADMIN_KEY`=어드민 키(탈퇴·연결 해제 시 카카오 쪽 연결 끊기, 서버에만 둔다)
+
+**구글** — https://console.cloud.google.com
+1. 새 프로젝트 → API 및 서비스 > OAuth 동의 화면: 외부, 앱 이름 **같이가**·지원 이메일·개발자 연락처, 범위는 기본(`openid`, `email`, `profile`)만
+2. 사용자 인증 정보 > OAuth 클라이언트 ID 만들기: 웹 애플리케이션
+   - 승인된 리디렉션 URI: `https://dynamic-share.duckdns.org/api/v1/auth/oauth/google/callback`, `http://localhost:5173/api/v1/auth/oauth/google/callback`
+3. 게시 상태가 "테스트"인 동안은 등록한 테스트 사용자만 로그인된다 → 시범 운영 인원을 테스트 사용자로 넣거나 "앱 게시". 기본 범위만 쓰면 민감 범위 심사는 없지만, 홈페이지·개인정보처리방침 주소(`/privacy`)와 도메인 확인을 요구할 수 있다 — duckdns 주소로 막히면 자체 도메인을 산다 (PRD 위험 항목)
+4. 키 → `backend.env`: `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`
+
+키를 넣거나 바꾼 뒤 `sudo systemctl restart shared-ledger`. 로그인 화면에 버튼이 보이는지, 실제 휴대폰(설치한 앱·카카오톡 인앱 브라우저 포함)에서 로그인 후 앱으로 돌아오는지 확인한다.
+
 ## 1. 운영 구성 (권장)
 
 ```
@@ -217,6 +241,7 @@ sudo certbot renew --dry-run                                      # 자동 갱�
 | 소개 랜딩 | 로그아웃 상태로 `https://ledger.example.com/` | `/landing/index.html` 로 이동 (정적 파일, `frontend/dist/landing/`) |
 | 비밀번호 재설정 메일 | 로그인 화면 → 비밀번호를 잊으셨나요? → 내 이메일 | 메일 도착, 링크가 `https://…/reset-password#token=` 로 열림 |
 | 약관 화면 | `https://…/terms`, `/privacy` | 운영자·연락처가 실제 값 |
+| 간편 로그인 (키를 넣은 경우, §0.6) | 로그인 화면 → 카카오로 계속하기 | 동의 후 앱으로 돌아와 처음이면 가입 화면, 다음부터 바로 로그인. 설정 > 로그인 수단에 연결 표시 |
 
 E2E 점검(`node e2e/run.mjs`)은 테스트 계정을 만들므로 **운영에 돌리지 않는다.** 스테이징이 있다면 `E2E_BASE_URL=https://staging… node e2e/run.mjs`.
 

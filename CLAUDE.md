@@ -1,6 +1,6 @@
-# CLAUDE.md — Shared Ledger 개발 규칙
+# CLAUDE.md — 같이가(Shared Ledger) 개발 규칙
 
-개인 가계부 + 여러 공유 가계부를 통합 관리하는 반응형 웹 서비스.
+개인 가계부 + 여러 공유 가계부를 통합 관리하는 반응형 웹 서비스. 서비스 이름은 **같이가**(D-39), Shared Ledger 는 내부 코드명 — 패키지·서버 경로·저장소 키 `shared-ledger:*`·토큰 발급자는 바꾸지 않는다.
 상세 문서: `docs/REQUIREMENTS.md`(정책·결정 사항 D-xx), `docs/DATABASE.md`, `docs/ERD.md`, `docs/API.md`, `docs/DEVELOPMENT.md`, `docs/DEPLOYMENT.md`(배포·운영).
 
 ## 스택
@@ -46,8 +46,9 @@
 - 비밀값(JWT, DB 비밀번호) 하드코딩 금지 — 환경변수/`.env`
 - 비밀번호 BCrypt, Refresh Token은 SHA-256 해시로 저장
 - 로그인 무차별 대입 방어(D-29): 계정 잠금은 `LoginAttemptService`, IP 제한은 `AuthRateLimitFilter`. 429 는 `TooManyRequestsException`(Retry-After). 새 인증 API 를 추가하면 IP 제한 규칙도 추가
+- 간편 로그인(D-37·D-38): 계정 식별은 `user_social_accounts`(제공자+회원번호)만, 이메일로 자동 합치기 금지. 흐름은 `OAuthService`(state+PKCE, 서명 쿠키 `OAuthFlowTokens`), 새 제공자는 `OAuthClient` 구현 + `OAuthProvider` 추가(IP 제한 규칙은 자동). 제공자 토큰 저장·주소에 토큰 싣기 금지. `users.email`·`password_hash` 는 NULL 일 수 있다(`User.hasPassword()`)
 - 메일은 `MailService`(표준 SMTP)로만 보낸다. 비밀값이 든 메일(재설정 링크)은 커밋 후 비동기(`@TransactionalEventListener` + `@Async`)로 보내 응답 시간에 가입 여부가 드러나지 않게 한다 (D-31)
-- 설치형 웹앱(D-33): 서비스 워커 `public/sw.js` 는 캐시·fetch 핸들러를 두지 않는다(가계부 데이터를 기기에 남기지 않음). 앱 이름·아이콘을 바꾸면 `manifest.webmanifest`·`public/icons/`·`index.html` 메타를 함께
+- 설치형 웹앱(D-33): 서비스 워커 `public/sw.js` 는 캐시·fetch 핸들러를 두지 않는다(가계부 데이터를 기기에 남기지 않음). 앱 이름·아이콘을 바꾸면 `manifest.webmanifest`·`public/icons/`·`favicon.svg`(앱·랜딩)·`index.html` 메타를 함께. 아이콘은 `branding/make_icons.py` 로 원본에서 다시 만든다
 - 약관·개인정보처리방침 내용을 바꾸면 `legalContent.ts` 의 `LEGAL_VERSION` 과 백엔드 `LegalTerms.CURRENT_VERSION` 을 함께 올린다 (D-32)
 - 인증 주체는 컨트롤러에서 `@CurrentUser AuthUser me` 로 받는다. 탈퇴 사용자 차단은 `UserReader.getActiveUser()` 사용
 - 현재 시각은 `Clock` 빈으로 주입(`Instant.now()` 직접 호출 금지) — 테스트는 `MutableClock` 으로 시간 이동

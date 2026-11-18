@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/Button'
 import { FormAlert } from '@/components/ui/FormAlert'
 import { Icon } from '@/components/ui/Icon'
 import { TextField } from '@/components/ui/TextField'
+import { SocialLoginButtons } from '@/features/auth/SocialLoginButtons'
 import { useInstallApp } from '@/features/pwa/useInstallApp'
 import { compactErrors, validateEmail } from '@/lib/validation'
 
@@ -92,6 +93,7 @@ export function LoginPage() {
           {login.isPending ? '로그인 중…' : '로그인'}
         </Button>
       </form>
+      <SocialLoginButtons next={params.get('redirect')} />
       <InstallAppLink />
     </AuthLayout>
   )

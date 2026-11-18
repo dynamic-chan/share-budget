@@ -3,10 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Shared Ledger: 커플·가족·친구를 위한 공유 가계부</title>
+<title>같이가 - 커플·가족·친구와 함께 쓰는 공유 가계부</title>
 <meta name="description" content="개인 가계부와 여러 공유 가계부를 한 계정에서 쓰고, 결제자와 부담액을 적으면 정산 송금액까지 원 단위로 계산합니다.">
 <meta property="og:type" content="website">
-<meta property="og:title" content="Shared Ledger: 함께 쓰는 공유 가계부">
+<meta property="og:title" content="같이가 - 함께 쓰는 공유 가계부">
 <meta property="og:description" content="누가 냈는지 적으면 각자 부담액과 송금할 금액을 계산합니다.">
 <meta property="og:url" content="https://dynamic-share.duckdns.org/landing/index.html">
 <meta property="og:image" content="https://dynamic-share.duckdns.org/landing/share.jpg">
@@ -14,7 +14,7 @@
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
-<meta name="apple-mobile-web-app-title" content="Shared Ledger">
+<meta name="apple-mobile-web-app-title" content="같이가">
 <meta name="theme-color" content="#ffffff">
 <link rel="canonical" href="https://dynamic-share.duckdns.org/landing/index.html">
 <meta name="site-kind" content="software">
@@ -64,9 +64,9 @@
   :is(h1, h2, h3, p, li, dt, dd, a, span, blockquote) { word-break: keep-all; overflow-wrap: break-word; }
 
   #settle .panel { --p-h: 320px; }
-  /* close-word: "Shared Ledger" 13글자가 .wrap 안에 들어가는 크기 (키트 기본값은 짧은 이름 기준) */
-  .close__word { font-size: clamp(40px, 13.4vw, 192px); }
-  @media (max-width: 639px) { .close__word { font-size: 13.4vw; } }
+  /* close-word: 한글 "같이가" 3글자. 데스크톱은 마지막 섹션이 한 화면 높이라 아래 링크와 겹치지 않게 높이(vh)로도 제한 */
+  .close__word { font-size: clamp(96px, min(26vw, 24vh), 240px); }
+  @media (max-width: 639px) { .close__word { font-size: 26vw; } }
   @media (max-width: 639px) { #settle .panel { --p-h: 120px; } #settle .stage { --fade-h: 32px; } }
   .close__word { line-height: 1.16; }
   .sl__amt-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
@@ -177,7 +177,7 @@
 <header class="nav nav--centre">
   <div class="wrap nav__bar">
     <a class="skip-link" href="#top">본문으로 건너뛰기</a>
-    <a class="nav__logo" href="#top"><img src="favicon.svg" alt="" width="28" height="28">Shared Ledger</a>
+    <a class="nav__logo" href="#top"><img src="favicon.svg" alt="" width="28" height="28">같이가</a>
     <nav class="nav__links" aria-label="주 메뉴">
       <div class="nav__item">
         <a class="nav__link" href="#app">기능 <svg class="chev" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5l3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
@@ -551,12 +551,12 @@
         <div><h2 id="close-h">가입하면 개인 가계부가 바로 생깁니다</h2><p class="t-lead">공유 가계부는 만든 뒤 초대 링크를 보내면 됩니다.</p></div>
         <a class="btn btn--primary" href="/signup">가계부 만들기<svg class="m-arrow" viewBox="0 0 12 12" aria-hidden="true"><path class="m-arrow__stem" d="M1 6h8"/><path class="m-arrow__head" d="M4.5 2.5 8 6l-3.5 3.5"/></svg></a>
       </div>
-      <p class="close__word" aria-hidden="true">Shared Ledger</p>
+      <p class="close__word" aria-hidden="true">같이가</p>
     </div>
     <div class="closing__links">
       <div class="grid">
         <div class="span-4 stack-4">
-          <a class="nav__logo" href="#top"><img src="favicon.svg" alt="" width="28" height="28" loading="lazy">Shared Ledger</a>
+          <a class="nav__logo" href="#top"><img src="favicon.svg" alt="" width="28" height="28" loading="lazy">같이가</a>
           <p class="footer__lede">개인 가계부와 공유 가계부를 한 계정에서.</p>
         </div>
         <div class="span-2 start-7 footer__col"><h3>기능</h3><ul><li><a href="#app">거래 목록</a></li><li><a href="#split">부담 나누기</a></li><li><a href="#private">나만 보기</a></li></ul></div>
@@ -564,7 +564,7 @@
         <div class="span-2 start-11 footer__col"><h3>질문</h3><ul><li><a href="#faq">자주 묻는 질문</a></li><li><a href="/login">로그인</a></li></ul></div>
       </div>
       <div class="footer__legal">
-        <span>&copy; 2026 Shared Ledger &nbsp; <a href="/terms">이용약관</a> &nbsp; <a href="/privacy">개인정보처리방침</a></span>
+        <span>&copy; 2026 같이가 &nbsp; <a href="/terms">이용약관</a> &nbsp; <a href="/privacy">개인정보처리방침</a></span>
         <div class="socials"></div>
       </div>
     </div>

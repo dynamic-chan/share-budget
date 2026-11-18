@@ -34,8 +34,17 @@ public final class UserRequests {
     ) {
     }
 
+    /** 소셜로만 가입한 계정의 비밀번호 만들기 */
+    public record CreatePassword(
+            @NotBlank(message = "새 비밀번호를 입력해 주세요.")
+            @Size(min = PasswordPolicy.MIN_LENGTH, max = PasswordPolicy.MAX_LENGTH, message = PasswordPolicy.LENGTH_MESSAGE)
+            @Pattern(regexp = PasswordPolicy.PATTERN, message = PasswordPolicy.PATTERN_MESSAGE)
+            String newPassword
+    ) {
+    }
+
+    /** password: 비밀번호가 있는 계정은 필수(서비스에서 확인), 소셜 전용 계정은 비워 둔다 */
     public record Withdraw(
-            @NotBlank(message = "비밀번호를 입력해 주세요.")
             @Size(max = PasswordPolicy.MAX_LENGTH)
             String password
     ) {

@@ -19,7 +19,7 @@ public class OpenApiConfig {
     public OpenAPI sharedLedgerOpenApi() {
         return new OpenAPI()
                 .info(new Info()
-                        .title("Shared Ledger API")
+                        .title("같이가 API")
                         .description("개인·공유 가계부 서비스 REST API. 응답 형식: { success, data, error }")
                         .version("v1"))
                 .components(new Components().addSecuritySchemes(BEARER, new SecurityScheme()

@@ -5,6 +5,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -60,7 +61,18 @@ public class UserController {
                 .body(ApiResponse.ok(AuthResponse.bearer(session.accessToken(), session.expiresIn(), session.user())));
     }
 
-    @Operation(summary = "회원 탈퇴", description = "비밀번호 재확인. 다른 구성원이 있는 공유 가계부의 유일한 관리자면 409.")
+    @Operation(summary = "비밀번호 만들기", description = "소셜로만 가입한 계정용. 이미 비밀번호가 있으면 409.")
+    @PostMapping("/password")
+    public ResponseEntity<ApiResponse<AuthResponse>> createPassword(@CurrentUser AuthUser me,
+                                                                    @Valid @RequestBody UserRequests.CreatePassword request,
+                                                                    HttpServletRequest http) {
+        AuthSession session = userService.createPassword(me.id(), request, ClientInfo.from(http));
+        return ResponseEntity.ok()
+                .header(HttpHeaders.SET_COOKIE, cookieManager.create(session.refreshToken()).toString())
+                .body(ApiResponse.ok(AuthResponse.bearer(session.accessToken(), session.expiresIn(), session.user())));
+    }
+
+    @Operation(summary = "회원 탈퇴", description = "비밀번호 재확인(소셜 전용 계정은 생략). 다른 구성원이 있는 공유 가계부의 유일한 관리자면 409.")
     @DeleteMapping
     public ResponseEntity<ApiResponse<Void>> withdraw(@CurrentUser AuthUser me,
                                                       @Valid @RequestBody UserRequests.Withdraw request) {

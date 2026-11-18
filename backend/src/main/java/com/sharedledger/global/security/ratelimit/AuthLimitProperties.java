@@ -33,6 +33,6 @@ public record AuthLimitProperties(@Valid @NotNull LoginLock loginLock, @Valid @N
     /** IP 별 허용 횟수 (enabled=false 면 IP 제한을 끈다 — 로컬 부하 테스트 등) */
     public record RateLimit(boolean enabled, @Min(1) int loginPerMinute, @Min(1) int signupPerTenMinutes,
                             @Min(1) int emailCheckPerMinute, @Min(1) int refreshPerMinute,
-                            @Min(1) int passwordResetPerTenMinutes) {
+                            @Min(1) int passwordResetPerTenMinutes, @Min(1) int oauthPerMinute) {
     }
 }

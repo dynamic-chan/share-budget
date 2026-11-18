@@ -31,7 +31,7 @@ export function Sidebar() {
     <aside className="sticky top-0 hidden h-dvh w-64 shrink-0 flex-col border-r border-line bg-surface px-4 py-6 lg:flex">
       <div className="mb-6 flex items-center gap-2 px-2">
         <img src="/favicon.svg" alt="" className="size-7" />
-        <span className="text-[17px] font-bold tracking-tight">Shared Ledger</span>
+        <span className="text-[17px] font-bold tracking-tight">같이가</span>
       </div>
 
       <BookSwitcher />

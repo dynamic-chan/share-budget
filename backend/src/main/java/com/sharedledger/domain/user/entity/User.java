@@ -29,10 +29,12 @@ public class User extends SoftDeletableEntity {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @Column(nullable = false, length = 255)
+    /** 확인된 이메일이 없는 소셜 가입자는 null (D-38) */
+    @Column(length = 255)
     private String email;
 
-    @Column(name = "password_hash", nullable = false, length = 100)
+    /** 소셜로만 가입한 계정은 null */
+    @Column(name = "password_hash", length = 100)
     private String passwordHash;
 
     @Column(nullable = false, length = 30)
@@ -69,6 +71,13 @@ public class User extends SoftDeletableEntity {
         return new User(email, passwordHash, nickname);
     }
 
+    /**
+     * 소셜 로그인으로 가입 (D-37). 비밀번호 없이 만들고, 이메일은 제공자가 확인한 값만 받는다(없으면 null, D-38).
+     */
+    public static User createSocial(String verifiedEmail, String nickname) {
+        return new User(verifiedEmail, null, nickname);
+    }
+
     /** 이메일은 앞뒤 공백 제거 + 소문자로 저장한다 (DB CHECK ck_users_email_lower). */
     public static String normalizeEmail(String email) {
         return email == null ? null : email.trim().toLowerCase(Locale.ROOT);
@@ -76,6 +85,10 @@ public class User extends SoftDeletableEntity {
 
     public boolean isActive() {
         return status == UserStatus.ACTIVE && !isDeleted();
+    }
+
+    public boolean hasPassword() {
+        return passwordHash != null;
     }
 
     public void changeNickname(String nickname) {

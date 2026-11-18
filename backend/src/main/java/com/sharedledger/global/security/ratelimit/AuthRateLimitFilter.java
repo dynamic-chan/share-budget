@@ -2,11 +2,13 @@ package com.sharedledger.global.security.ratelimit;
 
 import java.io.IOException;
 import java.time.Duration;
+import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
 
 import org.springframework.web.filter.OncePerRequestFilter;
 
+import com.sharedledger.domain.auth.oauth.entity.OAuthProvider;
 import com.sharedledger.global.error.ErrorCode;
 import com.sharedledger.global.security.ErrorResponseWriter;
 
@@ -35,14 +37,23 @@ public class AuthRateLimitFilter extends OncePerRequestFilter {
         this.errorResponseWriter = errorResponseWriter;
         AuthLimitProperties.RateLimit limit = properties.rateLimit();
         this.enabled = limit.enabled();
-        this.rules = Map.of(
+        Map<String, Rule> map = new HashMap<>(Map.of(
                 "POST /api/v1/auth/login", new Rule("login", limit.loginPerMinute(), Duration.ofMinutes(1)),
                 "POST /api/v1/auth/signup", new Rule("signup", limit.signupPerTenMinutes(), Duration.ofMinutes(10)),
                 "GET /api/v1/auth/email-availability", new Rule("email-check", limit.emailCheckPerMinute(), Duration.ofMinutes(1)),
                 "POST /api/v1/auth/refresh", new Rule("refresh", limit.refreshPerMinute(), Duration.ofMinutes(1)),
                 // 재설정 요청(메일 발송)과 재설정 확인(토큰 대입)은 각각 센다 (D-31)
                 "POST /api/v1/auth/password-reset/request", new Rule("reset-request", limit.passwordResetPerTenMinutes(), Duration.ofMinutes(10)),
-                "POST /api/v1/auth/password-reset/confirm", new Rule("reset-confirm", limit.passwordResetPerTenMinutes(), Duration.ofMinutes(10)));
+                "POST /api/v1/auth/password-reset/confirm", new Rule("reset-confirm", limit.passwordResetPerTenMinutes(), Duration.ofMinutes(10)),
+                // 간편 로그인 가입은 이메일 가입과 같은 한도를 따로 센다 (D-37)
+                "POST /api/v1/auth/oauth/signup", new Rule("oauth-signup", limit.signupPerTenMinutes(), Duration.ofMinutes(10))));
+        // 간편 로그인 시작·콜백: 제공자별 주소를 한 묶음으로 센다
+        Rule oauth = new Rule("oauth", limit.oauthPerMinute(), Duration.ofMinutes(1));
+        for (OAuthProvider provider : OAuthProvider.values()) {
+            map.put("GET /api/v1/auth/oauth/" + provider.pathName() + "/authorize", oauth);
+            map.put("GET /api/v1/auth/oauth/" + provider.pathName() + "/callback", oauth);
+        }
+        this.rules = Map.copyOf(map);
     }
 
     @Override

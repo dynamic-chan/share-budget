@@ -8,6 +8,7 @@ import { AuthLayout } from '@/components/layout/AuthLayout'
 import { Button } from '@/components/ui/Button'
 import { FormAlert } from '@/components/ui/FormAlert'
 import { TextField } from '@/components/ui/TextField'
+import { SocialLoginButtons } from '@/features/auth/SocialLoginButtons'
 import { compactErrors, PASSWORD_HINT, validateEmail, validateNickname, validatePassword } from '@/lib/validation'
 
 type Field = 'email' | 'nickname' | 'password' | 'passwordConfirm'
@@ -164,6 +165,7 @@ export function SignupPage() {
           {signup.isPending ? '가입하는 중…' : '가입하기'}
         </Button>
       </form>
+      <SocialLoginButtons next={params.get('redirect')} mode="signup" />
     </AuthLayout>
   )
 }

@@ -24,6 +24,7 @@ app:
       email-check-per-minute: 100000
       refresh-per-minute: 100000
       password-reset-per-ten-minutes: 100000
+      oauth-per-minute: 100000
 
 logging:
   level:

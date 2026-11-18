@@ -13,7 +13,7 @@ export function MorePage() {
 
   return (
     <>
-      <PageHeader title="더보기" description={user ? `${user.nickname} · ${user.email}` : undefined} />
+      <PageHeader title="더보기" description={user ? (user.email ? `${user.nickname} · ${user.email}` : user.nickname) : undefined} />
       <ul className="divide-y divide-line overflow-hidden rounded-card bg-surface ring-1 ring-line">
         {more.map((item) => (
           <li key={item.key}>

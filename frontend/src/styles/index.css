@@ -43,6 +43,11 @@
   --color-shared: #127349;
   --color-shared-soft: #e6fbef;
 
+  /* 간편 로그인 버튼 — 제공자 디자인 가이드의 고정 색 (라이트·다크 공통) */
+  --color-kakao: #fee500;
+  --color-kakao-hover: #f5dc00;
+  --color-on-kakao: #191919;
+
   --radius-card: 1rem;
   --shadow-card: 0 1px 2px rgb(0 0 0 / 0.04), 0 2px 8px rgb(0 0 0 / 0.04);
 }

@@ -54,7 +54,7 @@ class RateLimitUnitTest {
     void IP_제한_필터는_한도를_넘으면_429와_Retry_After를_준다() throws Exception {
         AuthRateLimitFilter filter = new AuthRateLimitFilter(counter, new ErrorResponseWriter(new ObjectMapper()),
                 new AuthLimitProperties(new AuthLimitProperties.LoginLock(5, 20, Duration.ofMinutes(15), Duration.ofMinutes(15)),
-                        new AuthLimitProperties.RateLimit(true, 2, 2, 2, 2, 2)));
+                        new AuthLimitProperties.RateLimit(true, 2, 2, 2, 2, 2, 2)));
 
         assertThat(login(filter, "10.0.0.1").getStatus()).isEqualTo(200);
         assertThat(login(filter, "10.0.0.1").getStatus()).isEqualTo(200);

@@ -28,8 +28,12 @@ export const router = createBrowserRouter([
           { path: '/login', element: <LoginPage /> },
           { path: '/signup', element: <SignupPage /> },
           { path: '/forgot-password', lazy: page(() => import('@/pages/auth/ForgotPasswordPage'), (m) => m.ForgotPasswordPage) },
+          // 간편 로그인으로 처음 온 사람의 닉네임·약관 동의 (D-37)
+          { path: '/oauth/signup', lazy: page(() => import('@/pages/auth/OAuthSignupPage'), (m) => m.OAuthSignupPage) },
         ],
       },
+      // 간편 로그인 결과 (서버가 돌려보냄). 로그인·연결 결과에 따라 이동하므로 로그인 여부와 관계없이 연다
+      { path: '/oauth/result', lazy: page(() => import('@/pages/auth/OAuthResultPage'), (m) => m.OAuthResultPage) },
       // 로그인 여부와 관계없이 열리는 화면: 비밀번호 재설정 링크(D-31), 약관·처리방침(D-32)
       { path: '/reset-password', lazy: page(() => import('@/pages/auth/ResetPasswordPage'), (m) => m.ResetPasswordPage) },
       { path: '/terms', lazy: page(() => import('@/pages/legal/LegalPages'), (m) => m.TermsPage) },

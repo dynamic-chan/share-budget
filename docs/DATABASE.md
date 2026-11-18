@@ -48,6 +48,7 @@
 | 18 | **settlement_members** | **추가** | ✅ | 정산 시점 구성원별 결제액·부담액·잔액 |
 | 19 | **settlement_transactions** | **추가** | ✅ | 정산 시점 포함 거래·부담 내역 스냅샷 |
 | 20 | **password_reset_tokens** | **추가(V4)** | ✅ | 비밀번호 재설정 토큰 (D-31) |
+| 21 | **user_social_accounts** | **추가(V5)** | ✅ | 간편 로그인 연결 — 제공자 + 회원번호 (D-37) |
 
 **추가 테이블 근거**
 - `settlement_members`: 원본 F07 "구성원별 결제/부담 금액 집계"를 정산 시점 값으로 보존해야 이후 거래 변경과 무관하게 정산 결과를 재현할 수 있다.
@@ -59,8 +60,8 @@
 | 컬럼 | 타입 | NULL | 기본값 | 설명 |
 |---|---|---|---|---|
 | id | BIGINT IDENTITY | N | | PK |
-| email | VARCHAR(255) | N | | 로그인 이메일(소문자 정규화) |
-| password_hash | VARCHAR(100) | N | | BCrypt 해시 |
+| email | VARCHAR(255) | Y(V5) | | 로그인 이메일(소문자 정규화). 확인된 이메일이 없는 간편 가입자는 NULL (D-38) |
+| password_hash | VARCHAR(100) | Y(V5) | | BCrypt 해시. 간편 로그인 전용 계정은 NULL (설정에서 나중에 만들 수 있음) |
 | nickname | VARCHAR(30) | N | | 표시 이름 |
 | role | VARCHAR(20) | N | 'USER' | 시스템 권한 `USER`/`SYSTEM_ADMIN` (공통 카테고리 관리) |
 | status | VARCHAR(20) | N | 'ACTIVE' | `ACTIVE`/`WITHDRAWN` |
@@ -333,6 +334,19 @@ user_id(PK·FK), default_book_id(FK books NULL), week_start_day INT DEFAULT 0 (0
 | created_at | TIMESTAMPTZ | 앱의 Clock 기준 (발송 간격·시간당 한도 계산) |
 
 `uk_password_reset_tokens_hash` UNIQUE(token_hash), `ix_password_reset_tokens_user` (user_id, created_at)
+
+### 3.21 user_social_accounts (V5, D-37)
+| 컬럼 | 타입 | 설명 |
+|---|---|---|
+| id | BIGINT IDENTITY | PK |
+| user_id | BIGINT | FK users ON DELETE CASCADE |
+| provider | VARCHAR(20) | `KAKAO`/`GOOGLE`/`NAVER`(V2.1 예약) — `ck_user_social_accounts_provider` |
+| provider_user_id | VARCHAR(255) | 제공자 회원번호(카카오 id, 구글 sub). **계정 식별 기준** |
+| email | VARCHAR(255) NULL | 연결 당시 제공자가 확인한 이메일 — 참고용, 식별에 쓰지 않음 |
+| linked_at | TIMESTAMPTZ | 연결 시각 |
+
+`uk_user_social_accounts_identity` UNIQUE(provider, provider_user_id), `uk_user_social_accounts_user_provider` UNIQUE(user_id, provider) — 한 계정에 제공자별 1개.
+제공자의 액세스·리프레시 토큰은 저장하지 않는다. 회원번호는 개인정보로 보고 연결 해제·탈퇴 시 행을 지운다(사용자 행은 소프트 삭제라 CASCADE 가 아니라 서비스에서 삭제).
 
 ## 4. 원본 추가 설계 요구사항 대응표
 

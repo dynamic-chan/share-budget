@@ -10,9 +10,9 @@ export function AuthLayout({ title, description, children, footer }: {
 }) {
   return (
     <div className="flex min-h-dvh flex-col items-center px-4 pt-[max(3rem,env(safe-area-inset-top))] pb-10 sm:justify-center sm:pt-10">
-      <Link to="/" className="mb-8 flex items-center gap-2" aria-label="Shared Ledger 홈">
+      <Link to="/" className="mb-8 flex items-center gap-2" aria-label="같이가 홈">
         <img src="/favicon.svg" alt="" className="size-8" />
-        <span className="text-lg font-bold tracking-tight">Shared Ledger</span>
+        <span className="text-lg font-bold tracking-tight">같이가</span>
       </Link>
 
       <main className="w-full max-w-sm">

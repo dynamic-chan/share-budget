@@ -36,6 +36,22 @@ public enum ErrorCode {
     SAME_AS_CURRENT_PASSWORD(HttpStatus.BAD_REQUEST, "새 비밀번호가 현재 비밀번호와 같습니다."),
     PASSWORD_RESET_TOKEN_INVALID(HttpStatus.BAD_REQUEST, "링크가 만료되었거나 이미 사용되었습니다. 비밀번호 재설정을 다시 요청해 주세요."),
     ADMIN_TRANSFER_REQUIRED(HttpStatus.CONFLICT, "다른 구성원이 있는 공유 가계부의 관리자 권한을 먼저 넘겨주세요."),
+    PASSWORD_NOT_SET(HttpStatus.BAD_REQUEST, "비밀번호가 없는 계정입니다. 비밀번호를 먼저 만들어 주세요."),
+    PASSWORD_ALREADY_SET(HttpStatus.CONFLICT, "이미 비밀번호가 있습니다. 비밀번호 변경을 이용해 주세요."),
+    PASSWORD_REQUIRES_EMAIL(HttpStatus.BAD_REQUEST, "이메일이 없는 계정은 비밀번호로 로그인할 수 없어 비밀번호를 만들 수 없습니다."),
+
+    // 간편 로그인 (V2, D-37·D-38). 콜백 오류는 /oauth/result?code=... 로 프론트에 전달된다
+    OAUTH_PROVIDER_DISABLED(HttpStatus.NOT_FOUND, "지금은 사용할 수 없는 로그인 방법입니다."),
+    OAUTH_STATE_INVALID(HttpStatus.BAD_REQUEST, "로그인 요청이 만료되었거나 올바르지 않습니다. 처음부터 다시 시도해 주세요."),
+    OAUTH_CANCELLED(HttpStatus.BAD_REQUEST, "로그인을 취소했어요."),
+    OAUTH_PROVIDER_ERROR(HttpStatus.BAD_GATEWAY, "로그인 서비스와 연결하지 못했습니다. 잠시 후 다시 시도해 주세요."),
+    /** 확인된 이메일이 이미 다른 계정의 이메일 — 자동으로 합치지 않는다 (D-37) */
+    OAUTH_EMAIL_IN_USE(HttpStatus.CONFLICT, "이 이메일로 가입한 계정이 있어요. 이메일로 로그인한 뒤 설정 > 로그인 수단에서 연결해 주세요."),
+    OAUTH_ALREADY_LINKED(HttpStatus.CONFLICT, "이미 다른 계정에 연결된 소셜 계정입니다."),
+    OAUTH_PROVIDER_ALREADY_LINKED(HttpStatus.CONFLICT, "같은 서비스의 다른 계정이 이미 연결되어 있습니다. 먼저 연결을 해제해 주세요."),
+    OAUTH_SIGNUP_EXPIRED(HttpStatus.BAD_REQUEST, "가입 시간이 지났습니다. 처음부터 다시 시도해 주세요."),
+    SOCIAL_ACCOUNT_NOT_FOUND(HttpStatus.NOT_FOUND, "연결된 로그인 수단을 찾을 수 없습니다."),
+    LAST_LOGIN_METHOD(HttpStatus.CONFLICT, "마지막 로그인 수단은 해제할 수 없습니다. 비밀번호를 만들거나 다른 로그인 수단을 먼저 연결해 주세요."),
 
     // 가계부·구성원·초대 (STEP 4)
     /** 존재하지 않거나 접근 권한이 없는 가계부 — 존재 여부를 노출하지 않기 위해 둘 다 404 */

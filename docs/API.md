@@ -33,7 +33,8 @@
 
 - `Authorization: Bearer {accessToken}` (Access Token 30분)
 - Refresh Token: `HttpOnly; Secure; SameSite=Strict; Path=/api/v1/auth` 쿠키(14일), 사용 시마다 회전 (D-20)
-- 공개 API(인증 불필요): `POST /auth/signup`, `GET /auth/email-availability`, `POST /auth/login`, `POST /auth/refresh`, `POST /auth/logout`, `GET /system/ping`, Swagger, Actuator health
+- 공개 API(인증 불필요): `POST /auth/signup`, `GET /auth/email-availability`, `POST /auth/login`, `POST /auth/refresh`, `POST /auth/logout`, `POST /auth/password-reset/*`, 간편 로그인 `GET /auth/oauth/providers`·`/auth/oauth/{provider}/authorize`·`/callback`, `GET·POST /auth/oauth/signup`, `GET /system/ping`, Swagger, Actuator health
+- 간편 로그인 흐름 쿠키(D-37): `sl_oauth_state`(state·PKCE, 10분), `sl_oauth_signup`(가입 티켓, 10분) — `HttpOnly; Secure; SameSite=Lax; Path=/api/v1/auth/oauth`, JWT_SECRET 에서 파생한 키로 서명. 제공자에서 돌아오는 이동은 다른 사이트에서 시작되므로 Lax
 - Refresh Token 회전: 사용할 때마다 새 쿠키 발급. 회전된 토큰이 30초 안에 다시 오면 `REFRESH_TOKEN_ROTATED`(쿠키 유지, 프론트가 1회 재시도), 30초 이후면 탈취로 보고 같은 계열 전체 폐기 → `INVALID_REFRESH_TOKEN`
 - 가계부 하위 API(`/books/{bookId}/**`)는 모두 **ACTIVE 구성원 검증** 후 처리. 비구성원 → `404 BOOK_NOT_FOUND`
 - 표기: 🔓 공개 · 👤 로그인 · 👥 구성원 · 🛡 ADMIN
@@ -53,6 +54,19 @@
 | 400 | SAME_AS_CURRENT_PASSWORD | 새 비밀번호 = 현재 비밀번호 |
 | 400 | PASSWORD_RESET_TOKEN_INVALID | 비밀번호 재설정 링크가 없음·만료(30분)·이미 사용됨 (D-31) |
 | 409 | ADMIN_TRANSFER_REQUIRED | 다른 구성원이 있는 공유 가계부의 유일 ADMIN 탈퇴 (D-13) |
+| 400 | PASSWORD_NOT_SET | 비밀번호가 없는 소셜 전용 계정의 비밀번호 변경 → 만들기를 써야 함 |
+| 409 | PASSWORD_ALREADY_SET | 이미 비밀번호가 있는데 만들기 요청 |
+| 400 | PASSWORD_REQUIRES_EMAIL | 이메일이 없는 계정의 비밀번호 만들기 (D-38) |
+| 404 | OAUTH_PROVIDER_DISABLED | 키가 설정되지 않았거나 모르는 제공자 |
+| 400 | OAUTH_STATE_INVALID | 콜백 state 불일치·흐름 쿠키 없음·만료 (결과 화면 code) |
+| 400 | OAUTH_CANCELLED | 제공자 동의 화면에서 취소 (결과 화면 code) |
+| 502 | OAUTH_PROVIDER_ERROR | 제공자 토큰·회원 정보 조회 실패, PKCE 불일치 (결과 화면 code) |
+| 409 | OAUTH_EMAIL_IN_USE | 제공자가 확인한 이메일이 다른 계정 것 — 자동으로 합치지 않음 (D-37) |
+| 409 | OAUTH_ALREADY_LINKED | 이미 다른 계정에 연결된 소셜 계정, 같은 가입 티켓 재사용 |
+| 409 | OAUTH_PROVIDER_ALREADY_LINKED | 같은 제공자의 다른 계정이 이미 연결됨 |
+| 400 | OAUTH_SIGNUP_EXPIRED | 가입 티켓 없음·만료(10분) |
+| 404 | SOCIAL_ACCOUNT_NOT_FOUND | 연결되지 않은 제공자 해제 |
+| 409 | LAST_LOGIN_METHOD | 이메일·비밀번호 로그인을 쓸 수 없는 계정의 마지막 소셜 연결 해제 |
 | 403 | FORBIDDEN | 권한 부족(예: MEMBER가 ADMIN 기능 호출) |
 | 404 | NOT_FOUND / BOOK_NOT_FOUND / TRANSACTION_NOT_FOUND | 없음 **또는 접근 권한 없음** |
 | 409 | DUPLICATE_EMAIL | 이메일 중복 |
@@ -88,14 +102,23 @@
 | ✅ | POST | /auth/logout | 🔓(cookie) | 현재 기기 Refresh Token 폐기, 쿠키 삭제 (Access 만료 상태에서도 가능) |
 | ✅ | POST | /auth/password-reset/request | 🔓 | `{email}` 재설정 메일 요청 → **가입 여부와 관계없이 200**. 메일은 커밋 후 비동기 발송, 같은 계정 60초 간격·시간당 5회 (D-31) |
 | ✅ | POST | /auth/password-reset/confirm | 🔓 | `{token, newPassword}` → 200 + Refresh 쿠키 삭제. 30분 1회용. 성공 시 남은 링크·모든 기기 로그인 폐기, 로그인 잠금 해제 (D-31) |
+| ✅ | GET | /auth/oauth/providers | 🔓 | 키가 설정된 간편 로그인 제공자 `[{provider: kakao\|google, label}]` (D-37) |
+| ✅ | GET | /auth/oauth/{provider}/authorize?next= | 🔓 | **페이지 이동용**. state·PKCE 흐름 쿠키를 심고 제공자 동의 화면으로 302. `next` 는 앱 안 상대 경로만(아니면 `/`) |
+| ✅ | GET | /auth/oauth/{provider}/callback?code&state&error | 🔓(cookie) | 제공자가 호출. state·PKCE 확인 → `/oauth/result?status=success\|signup\|linked\|error&provider&code&next` 로 302. success = Refresh 쿠키, signup = 가입 티켓 쿠키. 토큰은 주소에 싣지 않음 |
+| ✅ | GET | /auth/oauth/signup | 🔓(cookie) | 가입 화면 정보 `{provider, label, email, nickname, next}` (회원번호는 내려보내지 않음) |
+| ✅ | POST | /auth/oauth/signup | 🔓(cookie) | `{nickname, agreedToTerms}` → 201, 로그인 응답과 동일. 개인 가계부 자동 생성, 약관 동의 저장. 티켓 재사용 409 |
 
 ### 4.3 사용자 (F01)
 | 상태 | 메서드 | 경로 | 권한 | 설명 |
 |---|---|---|---|---|
-| ✅ | GET | /users/me | 👤 | 내 정보(+개인 가계부 id) |
+| ✅ | GET | /users/me | 👤 | 내 정보(+개인 가계부 id, `hasPassword`). 이메일 없는 소셜 가입자는 `email: null` (D-38) |
 | ✅ | PATCH | /users/me | 👤 | 프로필(닉네임) 수정 |
 | ✅ | PATCH | /users/me/password | 👤 | 비밀번호 변경(현재 비밀번호 확인, 전체 Refresh Token 폐기, 현재 기기에 새 세션 발급) |
-| ✅ | DELETE | /users/me | 👤 | 회원 탈퇴 `{password}` (D-13) |
+| ✅ | POST | /users/me/password | 👤 | 비밀번호 만들기 `{newPassword}` — 소셜 전용 계정만(있으면 409, 이메일 없으면 400). 현재 기기에 새 세션 |
+| ✅ | DELETE | /users/me | 👤 | 회원 탈퇴 `{password}` (D-13). 비밀번호 없는 소셜 전용 계정은 `{}`. 소셜 연결 삭제 + 카카오 앱 연결 끊기(커밋 후 비동기, D-37) |
+| ✅ | GET | /users/me/social-accounts | 👤 | 로그인 수단 `{hasPassword, email, providers:[{provider, label, enabled, linked, email, linkedAt}]}` |
+| ✅ | POST | /users/me/social-accounts/{provider}/link | 👤 | 연결 시작 `{next?}` → `{authorizationUrl}` + 흐름 쿠키. 프론트가 그 주소로 이동, 끝나면 `/oauth/result?status=linked` |
+| ✅ | DELETE | /users/me/social-accounts/{provider} | 👤 | 연결 해제. 마지막 로그인 수단이면 409 `LAST_LOGIN_METHOD` |
 | ✅ | GET / PATCH | /users/me/settings | 👤 | 사용자 설정 (기본 가계부 변경은 STEP 4) |
 | ✅ | GET | /users/me/invitations | 👤 | 받은 초대 목록 (USER 초대, 만료 제외) |
 
@@ -212,6 +235,9 @@
 | + | 비밀번호 재설정 요청 | `/forgot-password` | POST /auth/password-reset/request |
 | + | 새 비밀번호 정하기 | `/reset-password#token=…` (로그인 여부 무관, 토큰은 `#` 뒤 — Referer·서버 로그에 남지 않음) | POST /auth/password-reset/confirm |
 | + | 이용약관 · 개인정보처리방침 | `/terms`, `/privacy` (로그인 여부 무관) | 없음 |
+| + | 간편 로그인 버튼 | `/login`, `/signup` 아래 (키가 설정된 제공자만) | GET /auth/oauth/providers → 페이지 이동 /auth/oauth/{provider}/authorize |
+| + | 간편 로그인 결과 | `/oauth/result?status=…` (로그인 여부 무관) — 성공은 `next`, 처음이면 가입, 오류는 안내 | 없음 (세션은 앱 시작 시 Refresh 쿠키로 복구) |
+| + | 간편 가입 | `/oauth/signup?redirect=` (닉네임 + 약관 동의) | GET/POST /auth/oauth/signup |
 | 3 | 통합 대시보드 | `/` (로그인 상태) | GET /dashboard |
 | 4·5 | 개인/공유 가계부 홈 | `/books/:bookId` (월 달력 기본) | GET /books/{id}, /calendar, /summary |
 | 6 | 가계부 선택·전환 | 사이드바/상단 스위처, `/books` | GET /books, POST /books |
@@ -223,7 +249,7 @@
 | 12 | 예산 | `/books/:bookId/budgets` | GET/PUT /budgets |
 | 13 | 정산 | `/books/:bookId/settlements`, `/:id` | /settlements/* |
 | 14 | 구성원 관리 | `/books/:bookId/members` | /members, /invitations |
-| 15 | 설정 | `/settings` | /users/me, /users/me/settings |
+| 15 | 설정 | `/settings` (로그인 수단: 연결·해제, 소셜 전용 계정은 비밀번호 만들기) | /users/me, /users/me/settings, /users/me/social-accounts |
 | + | 초대 수락 | `/invite/:code` | GET/POST /invitations/{code} |
 
 내비게이션

@@ -43,6 +43,11 @@ public class SecurityConfig {
     private static final String[] PUBLIC_GET = {
             "/api/v1/system/ping",
             "/api/v1/auth/email-availability",
+            // 간편 로그인 (D-37): 제공자 목록, 시작·콜백(브라우저 이동), 가입 화면 정보
+            "/api/v1/auth/oauth/providers",
+            "/api/v1/auth/oauth/*/authorize",
+            "/api/v1/auth/oauth/*/callback",
+            "/api/v1/auth/oauth/signup",
             "/actuator/health",
             "/swagger-ui.html",
             "/swagger-ui/**",
@@ -56,7 +61,8 @@ public class SecurityConfig {
             "/api/v1/auth/refresh",
             "/api/v1/auth/logout",
             "/api/v1/auth/password-reset/request",
-            "/api/v1/auth/password-reset/confirm"
+            "/api/v1/auth/password-reset/confirm",
+            "/api/v1/auth/oauth/signup"
     };
 
     private final RestAuthenticationEntryPoint authenticationEntryPoint;
