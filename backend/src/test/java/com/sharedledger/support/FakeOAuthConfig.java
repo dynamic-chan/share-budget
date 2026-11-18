@@ -67,13 +67,21 @@ public class FakeOAuthConfig {
             return true;
         }
 
+        /** 구글처럼 이 기기에서 로그인했던 계정을 기억한다 (카카오는 기억하지 않음) */
         @Override
-        public String authorizationUrl(String state, String codeChallenge, String redirectUri) {
+        public boolean remembersAccount() {
+            return provider == OAuthProvider.GOOGLE;
+        }
+
+        @Override
+        public String authorizationUrl(String state, String codeChallenge, String redirectUri, AccountChoice choice) {
             challenges.put(state, codeChallenge);
-            return UriComponentsBuilder.fromUriString("https://fake-" + provider.pathName() + ".example/authorize")
+            UriComponentsBuilder builder = UriComponentsBuilder.fromUriString("https://fake-" + provider.pathName() + ".example/authorize")
                     .queryParam("state", state)
-                    .queryParam("redirect_uri", redirectUri)
-                    .encode().toUriString();
+                    .queryParam("redirect_uri", redirectUri);
+            if (choice.chooseAccount()) builder.queryParam("prompt", "select_account");
+            else if (choice.loginHint() != null) builder.queryParam("login_hint", choice.loginHint());
+            return builder.encode().toUriString();
         }
 
         @Override

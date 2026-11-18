@@ -43,18 +43,30 @@ public class GoogleOAuthClient implements OAuthClient {
     }
 
     @Override
-    public String authorizationUrl(String state, String codeChallenge, String redirectUri) {
-        return UriComponentsBuilder.fromUriString(AUTHORIZE_URL)
+    public boolean remembersAccount() {
+        return true;
+    }
+
+    /**
+     * 계정 선택: 기억한 계정이 있으면 login_hint 로 그 계정에 바로 들어가고(이미 동의했으면 화면 없이 돌아온다),
+     * 다른 계정으로·연결할 때는 계정 선택 화면을 띄운다. 둘 다 아니면 구글 기본 동작(계정이 하나면 바로, 여럿이면 선택).
+     */
+    @Override
+    public String authorizationUrl(String state, String codeChallenge, String redirectUri, AccountChoice choice) {
+        UriComponentsBuilder builder = UriComponentsBuilder.fromUriString(AUTHORIZE_URL)
                 .queryParam("response_type", "code")
                 .queryParam("client_id", properties.clientId())
                 .queryParam("redirect_uri", redirectUri)
                 .queryParam("scope", "openid email profile")
                 .queryParam("state", state)
                 .queryParam("code_challenge", codeChallenge)
-                .queryParam("code_challenge_method", "S256")
-                .queryParam("prompt", "select_account")
-                .encode()
-                .toUriString();
+                .queryParam("code_challenge_method", "S256");
+        if (choice.chooseAccount()) {
+            builder.queryParam("prompt", "select_account");
+        } else if (choice.loginHint() != null) {
+            builder.queryParam("login_hint", choice.loginHint());
+        }
+        return builder.encode().toUriString();
     }
 
     @Override

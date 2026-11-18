@@ -61,8 +61,12 @@ export const authApi = {
  * 간편 로그인 시작 주소. API 호출이 아니라 페이지 이동으로 연다 (서버가 제공자 동의 화면으로 302).
  * 끝나면 서버가 /oauth/result 로 돌려보낸다.
  */
-export function oauthAuthorizeUrl(provider: OAuthProviderId, next?: string | null) {
+export function oauthAuthorizeUrl(provider: OAuthProviderId, next?: string | null, options?: { chooseAccount?: boolean }) {
   const base = apiClient.defaults.baseURL ?? '/api/v1'
-  const query = next ? `?next=${encodeURIComponent(next)}` : ''
-  return `${base}/auth/oauth/${provider}/authorize${query}`
+  const query = new URLSearchParams()
+  if (next) query.set('next', next)
+  // 서버는 이 기기에서 로그인했던 구글 계정으로 바로 보낸다. 다른 계정으로 들어가려면 계정 선택 화면을 요청한다
+  if (options?.chooseAccount) query.set('account', 'choose')
+  const search = query.toString()
+  return `${base}/auth/oauth/${provider}/authorize${search ? `?${search}` : ''}`
 }

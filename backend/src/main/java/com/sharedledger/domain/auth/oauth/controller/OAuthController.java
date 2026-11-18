@@ -17,6 +17,8 @@ import org.springframework.web.util.UriComponentsBuilder;
 
 import com.sharedledger.domain.auth.controller.RefreshCookieManager;
 import com.sharedledger.domain.auth.dto.AuthResponse;
+import com.sharedledger.domain.auth.oauth.client.OAuthClient;
+import com.sharedledger.domain.auth.oauth.client.OAuthClient.AccountChoice;
 import com.sharedledger.domain.auth.oauth.client.OAuthClientRegistry;
 import com.sharedledger.domain.auth.oauth.dto.OAuthDtos.ProviderResponse;
 import com.sharedledger.domain.auth.oauth.dto.OAuthDtos.SignupRequest;
@@ -28,6 +30,7 @@ import com.sharedledger.domain.auth.oauth.service.OAuthService.Failed;
 import com.sharedledger.domain.auth.oauth.service.OAuthService.Linked;
 import com.sharedledger.domain.auth.oauth.service.OAuthService.LoggedIn;
 import com.sharedledger.domain.auth.oauth.service.OAuthService.Outcome;
+import com.sharedledger.domain.auth.oauth.service.OAuthService.SignedUp;
 import com.sharedledger.domain.auth.oauth.service.OAuthService.SignupRequired;
 import com.sharedledger.domain.auth.oauth.service.OAuthService.Start;
 import com.sharedledger.domain.auth.service.ClientInfo;
@@ -68,16 +71,27 @@ public class OAuthController {
                 .toList());
     }
 
-    @Operation(summary = "간편 로그인 시작", description = "제공자 동의 화면으로 302. next = 끝나고 돌아갈 앱 안 경로", security = {})
+    @Operation(summary = "간편 로그인 시작",
+            description = "제공자 동의 화면으로 302. next = 끝나고 돌아갈 앱 안 경로. "
+                    + "이 기기에서 로그인했던 구글 계정이 있으면 그 계정으로 바로 들어간다(login_hint) — account=choose 면 계정 선택 화면",
+            security = {})
     @GetMapping("/{provider}/authorize")
-    public ResponseEntity<Void> authorize(@PathVariable String provider, @RequestParam(required = false) String next) {
+    public ResponseEntity<Void> authorize(@PathVariable String provider, @RequestParam(required = false) String next,
+                                          @RequestParam(required = false) String account, HttpServletRequest http) {
         OAuthProvider oauthProvider = OAuthProvider.fromPath(provider).orElse(null);
         if (oauthProvider == null) {
             return redirect(result("error", null, ErrorCode.OAUTH_PROVIDER_DISABLED, "/"));
         }
+        AccountChoice choice;
+        if ("choose".equals(account)) {
+            choice = AccountChoice.CHOOSE;
+        } else {
+            String hint = remembersAccount(oauthProvider) ? cookies.readHint(http, oauthProvider) : null;
+            choice = hint == null ? AccountChoice.DEFAULT : AccountChoice.remembered(hint);
+        }
         Start start;
         try {
-            start = oauthService.begin(oauthProvider, Mode.LOGIN, null, next);
+            start = oauthService.begin(oauthProvider, Mode.LOGIN, null, next, choice);
         } catch (BusinessException e) {
             return redirect(result("error", oauthProvider, e.getErrorCode(), "/"));
         }
@@ -106,13 +120,14 @@ public class OAuthController {
         Outcome outcome = oauthService.complete(oauthProvider, code, state, error,
                 cookies.read(http, OAuthCookies.STATE), ClientInfo.from(http));
         return switch (outcome) {
-            case LoggedIn in -> response
+            case LoggedIn in -> remember(response, oauthProvider, in.providerUserId())
                     .header(HttpHeaders.SET_COOKIE, refreshCookieManager.create(in.session().refreshToken()).toString())
                     .location(result("success", oauthProvider, null, in.next())).build();
             case SignupRequired s -> response
                     .header(HttpHeaders.SET_COOKIE, cookies.create(OAuthCookies.SIGNUP, s.ticket()).toString())
                     .location(result("signup", oauthProvider, null, s.next())).build();
-            case Linked l -> response.location(result("linked", oauthProvider, null, l.next())).build();
+            case Linked l -> remember(response, oauthProvider, l.providerUserId())
+                    .location(result("linked", oauthProvider, null, l.next())).build();
             case Failed f -> response.location(result("error", oauthProvider, f.code(), f.next())).build();
         };
     }
@@ -126,11 +141,23 @@ public class OAuthController {
     @Operation(summary = "간편 가입 완료", description = "닉네임 + 약관 동의. 개인 가계부를 만들고 로그인 상태로 응답한다.", security = {})
     @PostMapping("/signup")
     public ResponseEntity<ApiResponse<AuthResponse>> signup(@Valid @RequestBody SignupRequest request, HttpServletRequest http) {
-        AuthSession session = oauthService.signup(cookies.read(http, OAuthCookies.SIGNUP), request.nickname(), ClientInfo.from(http));
-        return ResponseEntity.status(HttpStatus.CREATED)
+        SignedUp signedUp = oauthService.signup(cookies.read(http, OAuthCookies.SIGNUP), request.nickname(), ClientInfo.from(http));
+        AuthSession session = signedUp.session();
+        return remember(ResponseEntity.status(HttpStatus.CREATED), signedUp.provider(), signedUp.providerUserId())
                 .header(HttpHeaders.SET_COOKIE, refreshCookieManager.create(session.refreshToken()).toString())
                 .header(HttpHeaders.SET_COOKIE, cookies.clear(OAuthCookies.SIGNUP).toString())
                 .body(ApiResponse.ok(AuthResponse.bearer(session.accessToken(), session.expiresIn(), session.user())));
+    }
+
+    private boolean remembersAccount(OAuthProvider provider) {
+        return registry.find(provider).map(OAuthClient::remembersAccount).orElse(false);
+    }
+
+    /** 다음 로그인 때 이 계정으로 바로 들어가도록 이 기기에 기억 (지원하는 제공자만) */
+    private ResponseEntity.BodyBuilder remember(ResponseEntity.BodyBuilder response, OAuthProvider provider, String providerUserId) {
+        return remembersAccount(provider) && providerUserId != null
+                ? response.header(HttpHeaders.SET_COOKIE, cookies.hint(provider, providerUserId).toString())
+                : response;
     }
 
     private static ResponseEntity<Void> redirect(URI location) {

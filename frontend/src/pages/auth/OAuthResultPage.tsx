@@ -1,9 +1,11 @@
+import { useEffect } from 'react'
 import { Navigate, useSearchParams } from 'react-router'
 import { AuthLayout } from '@/components/layout/AuthLayout'
 import { ButtonLink } from '@/components/ui/Button'
 import { FormAlert } from '@/components/ui/FormAlert'
 import { FullScreenLoader } from '@/components/ui/FullScreenLoader'
 import { OAUTH_ERROR_MESSAGES } from '@/features/auth/oauth'
+import { rememberLoginMethod } from '@/lib/lastLogin'
 import { safeRedirect } from '@/lib/validation'
 import { useAuthStore } from '@/stores/authStore'
 
@@ -20,6 +22,11 @@ export function OAuthResultPage() {
   const next = safeRedirect(params.get('next'))
   const code = params.get('code') ?? ''
   const authStatus = useAuthStore((s) => s.status)
+  const provider = params.get('provider')
+
+  useEffect(() => {
+    if (status === 'success' && authStatus === 'authenticated') rememberLoginMethod(provider)
+  }, [status, authStatus, provider])
 
   if (status === 'signup') {
     return <Navigate to={`/oauth/signup?redirect=${encodeURIComponent(next)}`} replace />

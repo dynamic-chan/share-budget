@@ -43,7 +43,8 @@ public class KakaoOAuthClient implements OAuthClient {
     }
 
     @Override
-    public String authorizationUrl(String state, String codeChallenge, String redirectUri) {
+    public String authorizationUrl(String state, String codeChallenge, String redirectUri, AccountChoice choice) {
+        // 카카오는 카카오 계정에 로그인된 브라우저라면 동의 후 바로 돌아오므로 계정 지정을 하지 않는다
         return UriComponentsBuilder.fromUriString(AUTHORIZE_URL)
                 .queryParam("response_type", "code")
                 .queryParam("client_id", properties.clientId())

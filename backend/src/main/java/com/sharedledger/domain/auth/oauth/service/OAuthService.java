@@ -12,6 +12,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import com.sharedledger.domain.audit.service.AuditLogService;
 import com.sharedledger.domain.auth.oauth.client.OAuthClient;
+import com.sharedledger.domain.auth.oauth.client.OAuthClient.AccountChoice;
 import com.sharedledger.domain.auth.oauth.client.OAuthClient.OAuthClientException;
 import com.sharedledger.domain.auth.oauth.client.OAuthClient.SocialProfile;
 import com.sharedledger.domain.auth.oauth.client.OAuthClientRegistry;
@@ -87,13 +88,18 @@ public class OAuthService {
         String next();
     }
 
-    public record LoggedIn(AuthSession session, String next) implements Outcome {
+    /** providerUserId = 제공자 회원번호 (이 기기에서 다음 로그인 때 그 계정으로 바로 들어가도록 기억) */
+    public record LoggedIn(AuthSession session, String providerUserId, String next) implements Outcome {
     }
 
     public record SignupRequired(String ticket, String next) implements Outcome {
     }
 
-    public record Linked(OAuthProvider provider, String next) implements Outcome {
+    public record Linked(OAuthProvider provider, String providerUserId, String next) implements Outcome {
+    }
+
+    /** 간편 가입 완료 */
+    public record SignedUp(AuthSession session, OAuthProvider provider, String providerUserId) {
     }
 
     public record Failed(ErrorCode code, String next) implements Outcome {
@@ -103,13 +109,15 @@ public class OAuthService {
 
     /**
      * @param userId LINK 일 때 로그인한 사용자 (LOGIN 이면 null)
+     * @param choice 계정 선택 방식 (LINK 는 항상 계정 선택 화면 — 지금 로그인한 것과 다른 계정을 고를 수 있게)
      */
-    public Start begin(OAuthProvider provider, Mode mode, Long userId, String next) {
+    public Start begin(OAuthProvider provider, Mode mode, Long userId, String next, AccountChoice choice) {
         OAuthClient client = registry.find(provider)
                 .orElseThrow(() -> new BusinessException(ErrorCode.OAUTH_PROVIDER_DISABLED));
         String state = OAuthFlowTokens.randomToken();
         String verifier = OAuthFlowTokens.randomToken();
-        String url = client.authorizationUrl(state, OAuthFlowTokens.codeChallenge(verifier), redirectUri(provider));
+        String url = client.authorizationUrl(state, OAuthFlowTokens.codeChallenge(verifier), redirectUri(provider),
+                mode == Mode.LINK ? AccountChoice.CHOOSE : choice);
         String defaultNext = mode == Mode.LINK ? "/settings" : "/";
         FlowState flow = new FlowState(provider, state, verifier, mode, userId, safeNext(next, defaultNext));
         return new Start(url, tokens.encode(flow));
@@ -160,7 +168,7 @@ public class OAuthService {
                 return new Failed(ErrorCode.OAUTH_STATE_INVALID, flow.next());
             }
             user.recordLogin(clock.instant());
-            return new LoggedIn(sessionIssuer.start(user, client), flow.next());
+            return new LoggedIn(sessionIssuer.start(user, client), profile.providerUserId(), flow.next());
         }
 
         // 처음 온 사람. 확인된 이메일이 이미 다른 계정 것이면 자동으로 합치지 않는다 (D-37)
@@ -186,7 +194,7 @@ public class OAuthService {
                 socialAccountRepository.findByProviderAndProviderUserId(flow.provider(), profile.providerUserId());
         if (existing.isPresent()) {
             return existing.get().getUser().getId().equals(userId)
-                    ? new Linked(flow.provider(), flow.next())   // 이미 내 계정에 연결됨
+                    ? new Linked(flow.provider(), profile.providerUserId(), flow.next())   // 이미 내 계정에 연결됨
                     : new Failed(ErrorCode.OAUTH_ALREADY_LINKED, flow.next());
         }
         if (socialAccountRepository.existsByUserIdAndProvider(userId, flow.provider())) {
@@ -196,7 +204,7 @@ public class OAuthService {
         socialAccountRepository.saveAndFlush(UserSocialAccount.link(user.get(), flow.provider(),
                 profile.providerUserId(), profile.verifiedEmail(), clock.instant()));
         auditLogService.record(userId, null, "SOCIAL_LINKED", "USER", userId, Map.of("provider", flow.provider().name()));
-        return new Linked(flow.provider(), flow.next());
+        return new Linked(flow.provider(), profile.providerUserId(), flow.next());
     }
 
     // ------------------------------------------------------------------ 3. 가입
@@ -213,7 +221,7 @@ public class OAuthService {
      * 같은 티켓을 두 번 써도 (provider, provider_user_id) 유일 제약으로 계정은 하나만 생긴다.
      */
     @Transactional
-    public AuthSession signup(String ticketToken, String nickname, ClientInfo client) {
+    public SignedUp signup(String ticketToken, String nickname, ClientInfo client) {
         SignupTicket ticket = requireTicket(ticketToken);
         if (socialAccountRepository.findByProviderAndProviderUserId(ticket.provider(), ticket.providerUserId()).isPresent()) {
             throw new BusinessException(ErrorCode.OAUTH_ALREADY_LINKED);
@@ -227,7 +235,7 @@ public class OAuthService {
         socialAccountRepository.saveAndFlush(UserSocialAccount.link(user, ticket.provider(), ticket.providerUserId(),
                 ticket.verifiedEmail(), clock.instant()));
         user.recordLogin(clock.instant());
-        return sessionIssuer.start(user, client);
+        return new SignedUp(sessionIssuer.start(user, client), ticket.provider(), ticket.providerUserId());
     }
 
     private SignupTicket requireTicket(String ticketToken) {

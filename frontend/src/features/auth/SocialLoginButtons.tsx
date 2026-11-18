@@ -2,15 +2,26 @@ import type { ReactNode } from 'react'
 import { oauthAuthorizeUrl } from '@/api/auth'
 import type { OAuthProviderId } from '@/api/users'
 import { cn } from '@/lib/cn'
+import type { LoginMethod } from '@/lib/lastLogin'
 import { useOAuthProviders } from './oauth'
 
 /**
  * 로그인·회원가입 화면의 간편 로그인 버튼 (D-37). 제공자가 하나도 없으면(키 미설정) 아무것도 그리지 않는다.
  * 버튼은 서버의 시작 주소로 페이지를 이동하는 링크다 — 끝나면 /oauth/result 로 돌아온다.
+ * 구글은 이 기기에서 로그인했던 계정으로 바로 들어가므로, 그 경우 "다른 구글 계정으로" 링크를 함께 둔다.
  *
- * @param next 끝나고 돌아갈 앱 안 경로 (예: 초대 링크)
+ * @param next       끝나고 돌아갈 앱 안 경로 (예: 초대 링크)
+ * @param lastMethod 이 기기에서 마지막으로 쓴 로그인 방법 — 해당 버튼에 "최근 사용" 표시
  */
-export function SocialLoginButtons({ next, mode = 'login' }: { next?: string | null; mode?: 'login' | 'signup' }) {
+export function SocialLoginButtons({
+  next,
+  mode = 'login',
+  lastMethod = null,
+}: {
+  next?: string | null
+  mode?: 'login' | 'signup'
+  lastMethod?: LoginMethod | null
+}) {
   const providers = useOAuthProviders()
   if (!providers.data?.length) return null
 
@@ -23,12 +34,33 @@ export function SocialLoginButtons({ next, mode = 'login' }: { next?: string | n
       </div>
       <div className="mt-4 space-y-2.5">
         {providers.data.map(({ provider, label }) => (
-          <ProviderLink key={provider} provider={provider} href={oauthAuthorizeUrl(provider, next)}>
-            {label}로 {mode === 'signup' ? '시작하기' : '계속하기'}
-          </ProviderLink>
+          <div key={provider}>
+            <ProviderLink provider={provider} href={oauthAuthorizeUrl(provider, next)} recent={lastMethod === provider}>
+              {label}로 {mode === 'signup' ? '시작하기' : '계속하기'}
+            </ProviderLink>
+            {provider === 'google' && lastMethod === 'google' && (
+              <div className="mt-1 text-center">
+                <a
+                  href={oauthAuthorizeUrl(provider, next, { chooseAccount: true })}
+                  className="inline-flex h-10 items-center px-2 text-sm text-ink-muted underline-offset-4 hover:text-ink hover:underline"
+                >
+                  다른 구글 계정으로 로그인
+                </a>
+              </div>
+            )}
+          </div>
         ))}
       </div>
     </div>
+  )
+}
+
+/** 버튼 오른쪽 위에 붙는 "최근 사용" 표시. 감싸는 요소가 relative 여야 한다 */
+export function RecentBadge() {
+  return (
+    <span className="pointer-events-none absolute -top-2 right-3 rounded-full bg-accent-soft px-2 py-0.5 text-[11px] leading-4 font-semibold text-accent-strong ring-2 ring-surface">
+      최근 사용
+    </span>
   )
 }
 
@@ -37,7 +69,17 @@ const PROVIDER_STYLE: Record<OAuthProviderId, string> = {
   google: 'bg-surface text-ink ring-1 ring-line hover:bg-canvas',
 }
 
-function ProviderLink({ provider, href, children }: { provider: OAuthProviderId; href: string; children: ReactNode }) {
+function ProviderLink({
+  provider,
+  href,
+  recent,
+  children,
+}: {
+  provider: OAuthProviderId
+  href: string
+  recent: boolean
+  children: ReactNode
+}) {
   return (
     <a
       href={href}
@@ -51,6 +93,7 @@ function ProviderLink({ provider, href, children }: { provider: OAuthProviderId;
         <ProviderLogo provider={provider} />
       </span>
       {children}
+      {recent && <RecentBadge />}
     </a>
   )
 }

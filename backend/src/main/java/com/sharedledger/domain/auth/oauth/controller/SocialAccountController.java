@@ -10,6 +10,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.sharedledger.domain.auth.oauth.client.OAuthClient.AccountChoice;
 import com.sharedledger.domain.auth.oauth.dto.OAuthDtos.LinkStartRequest;
 import com.sharedledger.domain.auth.oauth.dto.OAuthDtos.LinkStartResponse;
 import com.sharedledger.domain.auth.oauth.dto.OAuthDtos.LoginMethodsResponse;
@@ -56,7 +57,8 @@ public class SocialAccountController {
         userReader.getActiveUser(me.id());
         OAuthProvider oauthProvider = OAuthProvider.fromPath(provider)
                 .orElseThrow(() -> new BusinessException(ErrorCode.OAUTH_PROVIDER_DISABLED));
-        Start start = oauthService.begin(oauthProvider, Mode.LINK, me.id(), request == null ? null : request.next());
+        Start start = oauthService.begin(oauthProvider, Mode.LINK, me.id(), request == null ? null : request.next(),
+                AccountChoice.CHOOSE);
         return ResponseEntity.ok()
                 .header(HttpHeaders.SET_COOKIE, cookies.create(OAuthCookies.STATE, start.stateToken()).toString())
                 .body(ApiResponse.ok(new LinkStartResponse(start.authorizationUrl())));

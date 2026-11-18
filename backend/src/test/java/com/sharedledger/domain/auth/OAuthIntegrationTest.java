@@ -45,6 +45,7 @@ class OAuthIntegrationTest {
     private static final String STATE_COOKIE = "sl_oauth_state";
     private static final String SIGNUP_COOKIE = "sl_oauth_signup";
     private static final String REFRESH_COOKIE = "sl_refresh";
+    private static final String GOOGLE_HINT_COOKIE = "sl_oauth_hint_google";
 
     @Autowired private MockMvc mockMvc;
     @Autowired private ObjectMapper objectMapper;
@@ -346,6 +347,81 @@ class OAuthIntegrationTest {
                 .andExpect(jsonPath("$.error.code").value("PASSWORD_MISMATCH"));
     }
 
+    // ------------------------------------------------------------------ 이 기기에서 로그인했던 계정으로 바로
+
+    @Test
+    void 구글로_가입하거나_로그인하면_이_기기에_그_계정을_기억하고_다음_시작은_그_계정으로_바로_간다() throws Exception {
+        String sub = newId();
+        Callback first = loginFlow(google, "google", new SocialProfile(sub, null, "기억"), null);
+        assertThat(first.status()).isEqualTo("signup");
+        assertThat(first.cookie(GOOGLE_HINT_COOKIE)).as("가입을 마치기 전에는 기억하지 않는다").isNull();
+
+        MvcResult signedUp = signup(first.cookie(SIGNUP_COOKIE), "기억", true).andExpect(status().isCreated()).andReturn();
+        assertHint(signedUp.getResponse().getCookie(GOOGLE_HINT_COOKIE), sub);
+
+        Callback login = loginFlow(google, "google", new SocialProfile(sub, null, "기억"), null);
+        assertThat(login.status()).isEqualTo("success");
+        Cookie hint = login.cookie(GOOGLE_HINT_COOKIE);
+        assertHint(hint, sub);
+
+        // 다음 시작: 기억한 계정으로 바로 (계정 선택 화면 없음)
+        Map<String, String> remembered = authorizeQuery(authorize("google", null, null, hint));
+        assertThat(remembered).containsEntry("login_hint", sub).doesNotContainKey("prompt");
+
+        // 다른 계정으로: 기억한 계정이 있어도 계정 선택 화면
+        Map<String, String> choose = authorizeQuery(authorize("google", null, "choose", hint));
+        assertThat(choose).containsEntry("prompt", "select_account").doesNotContainKey("login_hint");
+
+        // 기억한 계정이 없으면 제공자 기본 동작
+        assertThat(authorizeQuery(authorize("google", null, null))).doesNotContainKeys("login_hint", "prompt");
+    }
+
+    @Test
+    void 형식이_이상한_기억_쿠키는_무시한다() throws Exception {
+        Cookie forged = new Cookie(GOOGLE_HINT_COOKIE, "a@b.com&prompt=none");
+        assertThat(authorizeQuery(authorize("google", null, null, forged))).doesNotContainKeys("login_hint", "prompt");
+    }
+
+    @Test
+    void 카카오는_계정을_기억하지_않는다() throws Exception {
+        String kakaoId = newId();
+        socialSignup(kakao, "kakao", new SocialProfile(kakaoId, null, "카"));
+        Callback login = loginFlow(kakao, "kakao", new SocialProfile(kakaoId, null, "카"), null);
+
+        assertThat(login.status()).isEqualTo("success");
+        assertThat(login.cookie("sl_oauth_hint_kakao")).isNull();
+        assertThat(login.cookie(GOOGLE_HINT_COOKIE)).isNull();
+    }
+
+    @Test
+    void 구글을_연결할_때는_항상_계정_선택_화면을_띄우고_연결한_계정을_기억한다() throws Exception {
+        TestUser user = api().signup("GoogleLinker");
+        String sub = newId();
+        MvcResult start = mockMvc.perform(postJson("/api/v1/users/me/social-accounts/google/link", user.token(), Map.of())
+                        .cookie(new Cookie(GOOGLE_HINT_COOKIE, "someone-else")))
+                .andExpect(status().isOk()).andReturn();
+        String url = TestApi.read(start, "$.data.authorizationUrl");
+        Map<String, String> query = UriComponentsBuilder.fromUriString(url).build().getQueryParams().toSingleValueMap();
+        assertThat(query).containsEntry("prompt", "select_account").doesNotContainKey("login_hint");
+
+        Callback linked = callback("google", google.approve(query.get("state"), new SocialProfile(sub, null, "g")),
+                query.get("state"), start.getResponse().getCookie(STATE_COOKIE), null);
+        assertThat(linked.status()).isEqualTo("linked");
+        assertHint(linked.cookie(GOOGLE_HINT_COOKIE), sub);
+    }
+
+    private static void assertHint(Cookie hint, String providerUserId) {
+        assertThat(hint).isNotNull();
+        assertThat(hint.getValue()).isEqualTo(providerUserId);
+        assertThat(hint.isHttpOnly()).isTrue();
+        assertThat(hint.getPath()).isEqualTo("/api/v1/auth/oauth");
+        assertThat(hint.getMaxAge()).isEqualTo((int) Duration.ofDays(180).toSeconds());
+    }
+
+    private static Map<String, String> authorizeQuery(MvcResult start) {
+        return UriComponentsBuilder.fromUriString(start.getResponse().getRedirectedUrl()).build().getQueryParams().toSingleValueMap();
+    }
+
     // ------------------------------------------------------------------ 흐름 도우미
 
     private TestApi api() {
@@ -357,8 +433,14 @@ class OAuthIntegrationTest {
     }
 
     private MvcResult authorize(String provider, String next) throws Exception {
+        return authorize(provider, next, null);
+    }
+
+    private MvcResult authorize(String provider, String next, String account, Cookie... cookies) throws Exception {
         var request = get("/api/v1/auth/oauth/{provider}/authorize", provider);
         if (next != null) request.param("next", next);
+        if (account != null) request.param("account", account);
+        if (cookies.length > 0) request.cookie(cookies);
         MvcResult result = mockMvc.perform(request).andExpect(status().isFound()).andReturn();
         Cookie stateCookie = result.getResponse().getCookie(STATE_COOKIE);
         assertThat(stateCookie).isNotNull();

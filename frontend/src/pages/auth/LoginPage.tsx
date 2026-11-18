@@ -9,8 +9,9 @@ import { Button } from '@/components/ui/Button'
 import { FormAlert } from '@/components/ui/FormAlert'
 import { Icon } from '@/components/ui/Icon'
 import { TextField } from '@/components/ui/TextField'
-import { SocialLoginButtons } from '@/features/auth/SocialLoginButtons'
+import { RecentBadge, SocialLoginButtons } from '@/features/auth/SocialLoginButtons'
 import { useInstallApp } from '@/features/pwa/useInstallApp'
+import { lastLoginMethod, rememberLoginMethod } from '@/lib/lastLogin'
 import { compactErrors, validateEmail } from '@/lib/validation'
 
 type Field = 'email' | 'password'
@@ -20,11 +21,15 @@ export function LoginPage() {
   const notice = (useLocation().state as { notice?: string } | null)?.notice
   const [form, setForm] = useState({ email: '', password: '' })
   const [errors, setErrors] = useState<Partial<Record<Field, string>>>({})
+  const [lastMethod] = useState(lastLoginMethod)
 
   // 성공하면 GuestOnly 가 redirect 파라미터(또는 홈)로 이동시킨다
   const login = useMutation({
     mutationFn: authApi.login,
-    onSuccess: applySession,
+    onSuccess: (session) => {
+      rememberLoginMethod('email')
+      applySession(session)
+    },
     onError: (e) => setErrors(toApiError(e).fieldErrorMap),
   })
 
@@ -89,11 +94,14 @@ export function LoginPage() {
           </Link>
         </div>
 
-        <Button type="submit" size="lg" fullWidth disabled={login.isPending} className="mt-2">
-          {login.isPending ? '로그인 중…' : '로그인'}
-        </Button>
+        <div className="relative mt-2">
+          <Button type="submit" size="lg" fullWidth disabled={login.isPending}>
+            {login.isPending ? '로그인 중…' : '로그인'}
+          </Button>
+          {lastMethod === 'email' && <RecentBadge />}
+        </div>
       </form>
-      <SocialLoginButtons next={params.get('redirect')} />
+      <SocialLoginButtons next={params.get('redirect')} lastMethod={lastMethod} />
       <InstallAppLink />
     </AuthLayout>
   )

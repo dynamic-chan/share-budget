@@ -9,6 +9,7 @@ import { FormAlert } from '@/components/ui/FormAlert'
 import { ErrorState, LoadingState } from '@/components/ui/StateViews'
 import { TextField } from '@/components/ui/TextField'
 import { ProviderLogo } from '@/features/auth/SocialLoginButtons'
+import { rememberLoginMethod } from '@/lib/lastLogin'
 import { validateNickname } from '@/lib/validation'
 
 /**
@@ -50,7 +51,10 @@ function SignupForm({ info }: { info: OAuthSignupInfo }) {
 
   const signup = useMutation({
     mutationFn: authApi.oauthSignup,
-    onSuccess: applySession,
+    onSuccess: (session) => {
+      rememberLoginMethod(info.provider)
+      applySession(session)
+    },
     onError: (e) => setErrors(toApiError(e).fieldErrorMap),
   })
 

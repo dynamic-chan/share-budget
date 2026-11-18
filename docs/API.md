@@ -103,10 +103,10 @@
 | ✅ | POST | /auth/password-reset/request | 🔓 | `{email}` 재설정 메일 요청 → **가입 여부와 관계없이 200**. 메일은 커밋 후 비동기 발송, 같은 계정 60초 간격·시간당 5회 (D-31) |
 | ✅ | POST | /auth/password-reset/confirm | 🔓 | `{token, newPassword}` → 200 + Refresh 쿠키 삭제. 30분 1회용. 성공 시 남은 링크·모든 기기 로그인 폐기, 로그인 잠금 해제 (D-31) |
 | ✅ | GET | /auth/oauth/providers | 🔓 | 키가 설정된 간편 로그인 제공자 `[{provider: kakao\|google, label}]` (D-37) |
-| ✅ | GET | /auth/oauth/{provider}/authorize?next= | 🔓 | **페이지 이동용**. state·PKCE 흐름 쿠키를 심고 제공자 동의 화면으로 302. `next` 는 앱 안 상대 경로만(아니면 `/`) |
-| ✅ | GET | /auth/oauth/{provider}/callback?code&state&error | 🔓(cookie) | 제공자가 호출. state·PKCE 확인 → `/oauth/result?status=success\|signup\|linked\|error&provider&code&next` 로 302. success = Refresh 쿠키, signup = 가입 티켓 쿠키. 토큰은 주소에 싣지 않음 |
+| ✅ | GET | /auth/oauth/{provider}/authorize?next=&account= | 🔓 | **페이지 이동용**. state·PKCE 흐름 쿠키를 심고 제공자 동의 화면으로 302. `next` 는 앱 안 상대 경로만(아니면 `/`). 구글은 이 기기에서 로그인했던 계정 쿠키(`sl_oauth_hint_google`)가 있으면 `login_hint` 로 그 계정에 바로, `account=choose` 면 계정 선택 화면 |
+| ✅ | GET | /auth/oauth/{provider}/callback?code&state&error | 🔓(cookie) | 제공자가 호출. state·PKCE 확인 → `/oauth/result?status=success\|signup\|linked\|error&provider&code&next` 로 302. success = Refresh 쿠키, signup = 가입 티켓 쿠키. 토큰은 주소에 싣지 않음. 구글 로그인·연결 성공 시 계정 기억 쿠키(HttpOnly, 회원번호, 180일, Path `/api/v1/auth/oauth`) |
 | ✅ | GET | /auth/oauth/signup | 🔓(cookie) | 가입 화면 정보 `{provider, label, email, nickname, next}` (회원번호는 내려보내지 않음) |
-| ✅ | POST | /auth/oauth/signup | 🔓(cookie) | `{nickname, agreedToTerms}` → 201, 로그인 응답과 동일. 개인 가계부 자동 생성, 약관 동의 저장. 티켓 재사용 409 |
+| ✅ | POST | /auth/oauth/signup | 🔓(cookie) | `{nickname, agreedToTerms}` → 201, 로그인 응답과 동일. 개인 가계부 자동 생성, 약관 동의 저장. 티켓 재사용 409. 구글이면 계정 기억 쿠키 |
 
 ### 4.3 사용자 (F01)
 | 상태 | 메서드 | 경로 | 권한 | 설명 |
@@ -117,7 +117,7 @@
 | ✅ | POST | /users/me/password | 👤 | 비밀번호 만들기 `{newPassword}` — 소셜 전용 계정만(있으면 409, 이메일 없으면 400). 현재 기기에 새 세션 |
 | ✅ | DELETE | /users/me | 👤 | 회원 탈퇴 `{password}` (D-13). 비밀번호 없는 소셜 전용 계정은 `{}`. 소셜 연결 삭제 + 카카오 앱 연결 끊기(커밋 후 비동기, D-37) |
 | ✅ | GET | /users/me/social-accounts | 👤 | 로그인 수단 `{hasPassword, email, providers:[{provider, label, enabled, linked, email, linkedAt}]}` |
-| ✅ | POST | /users/me/social-accounts/{provider}/link | 👤 | 연결 시작 `{next?}` → `{authorizationUrl}` + 흐름 쿠키. 프론트가 그 주소로 이동, 끝나면 `/oauth/result?status=linked` |
+| ✅ | POST | /users/me/social-accounts/{provider}/link | 👤 | 연결 시작 `{next?}` → `{authorizationUrl}` + 흐름 쿠키. 프론트가 그 주소로 이동, 끝나면 `/oauth/result?status=linked`. 구글은 항상 계정 선택 화면 |
 | ✅ | DELETE | /users/me/social-accounts/{provider} | 👤 | 연결 해제. 마지막 로그인 수단이면 409 `LAST_LOGIN_METHOD` |
 | ✅ | GET / PATCH | /users/me/settings | 👤 | 사용자 설정 (기본 가계부 변경은 STEP 4) |
 | ✅ | GET | /users/me/invitations | 👤 | 받은 초대 목록 (USER 초대, 만료 제외) |
@@ -235,7 +235,7 @@
 | + | 비밀번호 재설정 요청 | `/forgot-password` | POST /auth/password-reset/request |
 | + | 새 비밀번호 정하기 | `/reset-password#token=…` (로그인 여부 무관, 토큰은 `#` 뒤 — Referer·서버 로그에 남지 않음) | POST /auth/password-reset/confirm |
 | + | 이용약관 · 개인정보처리방침 | `/terms`, `/privacy` (로그인 여부 무관) | 없음 |
-| + | 간편 로그인 버튼 | `/login`, `/signup` 아래 (키가 설정된 제공자만) | GET /auth/oauth/providers → 페이지 이동 /auth/oauth/{provider}/authorize |
+| + | 간편 로그인 버튼 | `/login`, `/signup` 아래 (키가 설정된 제공자만). 로그인 화면은 이 기기에서 마지막으로 쓴 방법(이메일·카카오·구글)에 "최근 사용" 표시(브라우저 저장소 `shared-ledger:last-login`), 마지막이 구글이면 "다른 구글 계정으로 로그인"(`account=choose`) | GET /auth/oauth/providers → 페이지 이동 /auth/oauth/{provider}/authorize |
 | + | 간편 로그인 결과 | `/oauth/result?status=…` (로그인 여부 무관) — 성공은 `next`, 처음이면 가입, 오류는 안내 | 없음 (세션은 앱 시작 시 Refresh 쿠키로 복구) |
 | + | 간편 가입 | `/oauth/signup?redirect=` (닉네임 + 약관 동의) | GET/POST /auth/oauth/signup |
 | 3 | 통합 대시보드 | `/` (로그인 상태) | GET /dashboard |

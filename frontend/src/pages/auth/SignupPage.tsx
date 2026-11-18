@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/Button'
 import { FormAlert } from '@/components/ui/FormAlert'
 import { TextField } from '@/components/ui/TextField'
 import { SocialLoginButtons } from '@/features/auth/SocialLoginButtons'
+import { rememberLoginMethod } from '@/lib/lastLogin'
 import { compactErrors, PASSWORD_HINT, validateEmail, validateNickname, validatePassword } from '@/lib/validation'
 
 type Field = 'email' | 'nickname' | 'password' | 'passwordConfirm'
@@ -26,7 +27,10 @@ export function SignupPage() {
   // 가입하면 바로 로그인 상태가 되고 GuestOnly 가 홈(또는 redirect)으로 이동시킨다
   const signup = useMutation({
     mutationFn: authApi.signup,
-    onSuccess: applySession,
+    onSuccess: (session) => {
+      rememberLoginMethod('email')
+      applySession(session)
+    },
     onError: (e) => {
       const error = toApiError(e)
       if (error.code === 'DUPLICATE_EMAIL') {
