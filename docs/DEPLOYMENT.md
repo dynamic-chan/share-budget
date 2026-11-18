@@ -113,13 +113,15 @@ Oracle 가입 전에 AWS 에서 먼저 써 보는 경우. **§0.2(DuckDNS)·§0.
 **카카오** — https://developers.kakao.com
 1. 내 애플리케이션 → 애플리케이션 추가 (앱 이름 **같이가**, 회사명은 운영자 이름, 아이콘은 `branding/kakao-icon-128.png` — 250KB 미만·128×128 이하 권장)
 2. 앱 설정 > 앱 > 일반: 비즈 앱 전환 — **개인 개발자 비즈 앱**(본인인증 + 카카오비즈니스 통합 서비스 약관 동의). 이메일을 필수 동의로 받기 위해 필요
-3. 플랫폼 > Web: 사이트 도메인 `https://dynamic-share.duckdns.org`, `http://localhost:5173`
-4. 카카오 로그인: 활성화 ON, Redirect URI 두 개 등록
-   - `https://dynamic-share.duckdns.org/api/v1/auth/oauth/kakao/callback`
-   - `http://localhost:5173/api/v1/auth/oauth/kakao/callback`
+3. 플랫폼 키 > **REST API 키** 상세 (앱 키 구조 개편 후 — 예전 "카카오 로그인 > 보안"·"Redirect URI" 메뉴가 여기로 옮겨졌다)
+   - 리다이렉트 URI(로그인) 두 개 등록
+     - `https://dynamic-share.duckdns.org/api/v1/auth/oauth/kakao/callback`
+     - `http://localhost:5173/api/v1/auth/oauth/kakao/callback`
+   - 클라이언트 시크릿(로그인): 코드 생성 + 사용함 (권장)
+4. 카카오 로그인: 사용 설정 ON
 5. 카카오 로그인 > 동의항목: 닉네임(필수), 카카오계정(이메일)(필수 — 비즈 앱 전환 후 선택 가능)
-6. 카카오 로그인 > 보안: Client Secret 코드 생성 + 사용함 (권장)
-7. 키 → `backend.env`: `KAKAO_CLIENT_ID`=REST API 키, `KAKAO_CLIENT_SECRET`=Client Secret, `KAKAO_ADMIN_KEY`=어드민 키(탈퇴·연결 해제 시 카카오 쪽 연결 끊기, 서버에만 둔다)
+6. (서버에서 REST API 로만 로그인하므로 JavaScript SDK 용 사이트 도메인 등록은 필요 없다)
+7. 키 → `backend.env`: `KAKAO_CLIENT_ID`=REST API 키(3번에서 설정한 그 키), `KAKAO_CLIENT_SECRET`=클라이언트 시크릿, `KAKAO_ADMIN_KEY`=어드민 키(앱 > 어드민 키)(탈퇴·연결 해제 시 카카오 쪽 연결 끊기, 서버에만 둔다)
 
 **구글** — https://console.cloud.google.com
 1. 새 프로젝트 → API 및 서비스 > OAuth 동의 화면: 외부, 앱 이름 **같이가**·지원 이메일·개발자 연락처, 범위는 기본(`openid`, `email`, `profile`)만

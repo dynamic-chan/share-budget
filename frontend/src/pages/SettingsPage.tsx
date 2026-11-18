@@ -119,7 +119,11 @@ function LoginMethodsSection() {
               <p className="text-ink-muted">{passwordMethodText(methods.data)}</p>
             </div>
           </li>
-          {methods.data.providers.map((p) => (
+          {methods.data.providers.map((p) => {
+            // 서버 규칙(LAST_LOGIN_METHOD)과 같다: 비밀번호 로그인을 못 쓰는데 연결이 이것 하나면 해제 불가
+            const onlyMethod = p.linked && !(methods.data.hasPassword && methods.data.email)
+              && methods.data.providers.filter((x) => x.linked).length <= 1
+            return (
             <li key={p.provider} className="flex items-center gap-3 py-3">
               <span
                 className={
@@ -135,16 +139,23 @@ function LoginMethodsSection() {
                 <p className="truncate text-ink-muted">
                   {p.linked ? (p.email ?? '연결됨') : p.enabled ? '연결되지 않음' : '지금은 연결할 수 없어요'}
                 </p>
+                {onlyMethod && (
+                  <p className="text-ink-muted">
+                    유일한 로그인 수단이라 해제할 수 없어요.{' '}
+                    {methods.data.email ? '비밀번호를 만들거나 ' : ''}다른 로그인 수단을 먼저 연결해 주세요.
+                  </p>
+                )}
               </div>
               {p.linked ? (
-                <Button variant="ghost" onClick={() => setUnlinking(p)}>해제</Button>
+                <Button variant="ghost" disabled={onlyMethod} onClick={() => setUnlinking(p)}>해제</Button>
               ) : (
                 <Button variant="secondary" disabled={!p.enabled || link.isPending} onClick={() => link.mutate(p.provider)}>
                   연결
                 </Button>
               )}
             </li>
-          ))}
+            )
+          })}
         </ul>
       )}
       {link.isError && <div className="mt-3"><FormAlert>{toApiError(link.error).message}</FormAlert></div>}
