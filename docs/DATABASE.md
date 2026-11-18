@@ -49,6 +49,8 @@
 | 19 | **settlement_transactions** | **추가** | ✅ | 정산 시점 포함 거래·부담 내역 스냅샷 |
 | 20 | **password_reset_tokens** | **추가(V4)** | ✅ | 비밀번호 재설정 토큰 (D-31) |
 | 21 | **user_social_accounts** | **추가(V5)** | ✅ | 간편 로그인 연결 — 제공자 + 회원번호 (D-37) |
+| 22 | **import_batches** | **추가(V6)** | ✅ | 가져온 묶음 — 되돌리기 단위 (D-35) |
+| 23 | **merchant_category_rules** | **추가(V6)** | ✅ | 가맹점 → 카테고리 추천 (사용자·가계부별) |
 
 **추가 테이블 근거**
 - `settlement_members`: 원본 F07 "구성원별 결제/부담 금액 집계"를 정산 시점 값으로 보존해야 이후 거래 변경과 무관하게 정산 결과를 재현할 수 있다.
@@ -152,6 +154,8 @@
 | memo | VARCHAR(500) | Y | | |
 | settlement_id | BIGINT | Y | | FK settlements — REQUESTED/COMPLETED 정산에 포함되면 설정(수정 잠금, D-05). 취소 시 NULL |
 | recurring_transaction_id | BIGINT | Y | | FK recurring_transactions (POST) |
+| import_batch_id | BIGINT | Y(V6) | | FK import_batches — 명세서·문자에서 가져온 거래의 묶음(D-35). 직접 입력은 NULL |
+| import_fingerprint | VARCHAR(64) | Y(V6) | | 가져온 행 지문(SHA-256 hex: 가계부·날짜·금액·유형·정규화한 내용·같은 파일 안 순번). 원문은 담지 않음(D-36) |
 | version | BIGINT | N | 0 | 낙관적 락 |
 | created_at / updated_at / deleted_at | TIMESTAMPTZ | | | |
 
@@ -161,10 +165,13 @@
 - `ix_tx_book_category_date` (book_id, category_id, transaction_date) WHERE deleted_at IS NULL — 카테고리 필터·통계·카테고리 예산
 - `ix_tx_book_payer_date` (book_id, payer_id, transaction_date) WHERE deleted_at IS NULL — 구성원 필터·정산 집계
 - `ix_tx_settlement` (settlement_id)
+- `uk_tx_import_fingerprint` UNIQUE (book_id, author_id, import_fingerprint) WHERE deleted_at IS NULL AND import_fingerprint IS NOT NULL — 같은 행을 두 번 가져오지 않기(V6). **작성자별**이라 다른 구성원의 나만 보기 거래와 겹쳐도 존재가 드러나지 않고, 되돌린(삭제한) 행은 다시 가져올 수 있다
+- `ix_tx_import_batch` (import_batch_id) WHERE import_batch_id IS NOT NULL — 묶음 되돌리기·남은 건수
 - 키워드 검색: MVP는 `ILIKE` (가계부·기간으로 범위가 좁혀진 뒤 적용). 필요 시 `pg_trgm` GIN 인덱스 추가
 
 CHECK
 - `ck_tx_share_type` : `type='INCOME' AND share_type IS NULL` OR `type='EXPENSE' AND share_type IS NOT NULL`
+- `ck_tx_import_fingerprint` : 지문이 있으면 묶음도 있어야 함 (V6)
 
 **조회 권한 규칙(모든 거래 조회 쿼리에 적용)**
 ```sql
@@ -347,6 +354,33 @@ user_id(PK·FK), default_book_id(FK books NULL), week_start_day INT DEFAULT 0 (0
 
 `uk_user_social_accounts_identity` UNIQUE(provider, provider_user_id), `uk_user_social_accounts_user_provider` UNIQUE(user_id, provider) — 한 계정에 제공자별 1개.
 제공자의 액세스·리프레시 토큰은 저장하지 않는다. 회원번호는 개인정보로 보고 연결 해제·탈퇴 시 행을 지운다(사용자 행은 소프트 삭제라 CASCADE 가 아니라 서비스에서 삭제).
+
+### 3.22 import_batches (V6, D-35)
+| 컬럼 | 타입 | 설명 |
+|---|---|---|
+| id | BIGINT IDENTITY | PK |
+| book_id | BIGINT | FK books |
+| user_id | BIGINT | FK users — 가져온 사람. **본인만** 기록을 보고 되돌린다(다른 구성원에게 건수·파일 이름 비노출) |
+| source | VARCHAR(20) | `FILE`(명세서 파일) / `TEXT`(결제 문자, 3단계) — `ck_import_batches_source` |
+| file_name | VARCHAR(200) NULL | 올린 파일 이름(경로·제어문자 제거, 표시용). 파일 자체는 저장하지 않음 |
+| row_count | INT | 이 묶음으로 등록한 거래 수 (`>= 0`) |
+| created_at | TIMESTAMPTZ | |
+| reverted_at | TIMESTAMPTZ NULL | 되돌린 시각. 정산(REQUESTED/COMPLETED)에 포함된 거래는 지우지 않고 남긴다 |
+
+`ix_import_batches_book_user` (book_id, user_id, created_at DESC) — 최근 기록 20개.
+
+### 3.23 merchant_category_rules (V6)
+| 컬럼 | 타입 | 설명 |
+|---|---|---|
+| id | BIGINT IDENTITY | PK |
+| user_id | BIGINT | FK users ON DELETE CASCADE |
+| book_id | BIGINT | FK books — 카테고리가 가계부별이라 가계부 단위 |
+| merchant_key | VARCHAR(100) | 정규화한 가맹점 이름(공백 제거·소문자) |
+| category_id | BIGINT | FK categories — 가져오기에서 마지막으로 고른 카테고리 |
+| updated_at | TIMESTAMPTZ | |
+
+`uk_merchant_rules_user_book_key` UNIQUE(user_id, book_id, merchant_key). 가져오기 등록 때 고른 카테고리로 갱신하고 미리보기에서 추천한다.
+소비 이력이 드러나는 정보라 본인에게만 쓰고 탈퇴 시 서비스에서 지운다.
 
 ## 4. 원본 추가 설계 요구사항 대응표
 

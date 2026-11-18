@@ -71,8 +71,11 @@ export function TransactionListPage() {
       <PageHeader
         title="거래 내역"
         action={
-          <div className="hidden lg:block">
-            <ButtonLink to={`/books/${book.id}/transactions/new`}>
+          <div className="flex gap-2">
+            <ButtonLink to={`/books/${book.id}/import`} variant="secondary">
+              <Icon name="upload" size={18} />가져오기
+            </ButtonLink>
+            <ButtonLink to={`/books/${book.id}/transactions/new`} className="hidden lg:inline-flex">
               <Icon name="plus" size={18} />거래 등록
             </ButtonLink>
           </div>

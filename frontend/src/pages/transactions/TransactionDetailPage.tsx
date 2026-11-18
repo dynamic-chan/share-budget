@@ -72,6 +72,7 @@ export function TransactionDetailPage() {
             <Badge tone={t.type === 'INCOME' ? 'brand' : 'danger'}>{t.type === 'INCOME' ? '수입' : '지출'}</Badge>
             {shared && t.visibility === 'PRIVATE' && <Badge tone="personal">나만 보기</Badge>}
             {t.locked && <Badge>정산에 포함됨</Badge>}
+            {t.imported && <Badge>가져옴</Badge>}
           </div>
           <h2 className="mt-3 text-lg font-semibold">{t.title}</h2>
           <Amount value={t.amount} type={t.type} className="mt-1 block text-3xl font-bold" />

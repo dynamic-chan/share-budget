@@ -217,6 +217,36 @@ erDiagram
     }
 ```
 
+## 2-1. 거래내역 가져오기 (V6, D-35·D-36)
+
+```mermaid
+erDiagram
+    books ||--o{ import_batches : "imports into"
+    users ||--o{ import_batches : "imported by"
+    import_batches |o--o{ transactions : "import_batch_id"
+    users ||--o{ merchant_category_rules : "learns"
+    books ||--o{ merchant_category_rules : "scope"
+    categories ||--o{ merchant_category_rules : "suggests"
+
+    import_batches {
+        bigint id PK
+        bigint book_id FK
+        bigint user_id FK "본인만 조회·되돌리기"
+        varchar source "FILE, TEXT"
+        varchar file_name "표시용, 파일은 저장 안 함"
+        int row_count
+        timestamptz reverted_at
+    }
+    merchant_category_rules {
+        bigint id PK
+        bigint user_id FK "UK(user_id, book_id, merchant_key)"
+        bigint book_id FK
+        varchar merchant_key "정규화한 가맹점"
+        bigint category_id FK
+    }
+```
+`transactions.import_fingerprint` — UK(book_id, author_id, import_fingerprint) WHERE deleted_at IS NULL.
+
 ## 3. 핵심 흐름
 
 ### 거래 가시성
@@ -237,4 +267,15 @@ erDiagram
   → settlement_transactions 스냅샷 저장
   → transactions.settlement_id = 신규 정산 id   ← 모두 하나의 DB 트랜잭션
 정산 취소 → status=CANCELED, transactions.settlement_id = NULL (스냅샷·항목은 보존)
+```
+
+### 명세서 가져오기
+```
+미리보기(파일은 메모리에서만 읽고 버림, DB 트랜잭션 없음)
+  → 열 자동 인식(안 되면 사용자가 열 지정) → 행 파싱(취소·환불·읽지 못함 구분)
+  → 행 지문 = SHA-256(가계부|날짜|금액|유형|정규화 내용|파일 안 순번)
+  → 내 지문과 같으면 IMPORTED, 보이는 거래(BOOK 또는 내 것)와 날짜·금액·유형·내용이 같으면 DUPLICATE
+등록 → 지문 재계산·이미 있는 지문 건너뜀 → import_batches 1행 + 거래·부담액(일반 거래 검증 그대로) → 가맹점 규칙 갱신
+       ← 모두 하나의 DB 트랜잭션
+되돌리기 → 묶음 거래 FOR UPDATE → 정산에 묶이지 않은 거래만 소프트 삭제, reverted_at 기록
 ```

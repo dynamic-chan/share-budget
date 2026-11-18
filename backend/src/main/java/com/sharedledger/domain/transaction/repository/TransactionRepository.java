@@ -71,6 +71,67 @@ public interface TransactionRepository extends JpaRepository<Transaction, Long>,
     @Query("update Transaction t set t.settlementId = null where t.settlementId = :settlementId")
     int unlockBySettlement(@Param("settlementId") Long settlementId);
 
+    // ------------------------------------------------------------------ 가져오기 (D-35, D-36)
+
+    /** 중복 판단용: 기간 안에서 요청자가 볼 수 있는 거래의 비교 값만 (남의 PRIVATE 거래는 제외) */
+    interface ImportCompareRow {
+        LocalDate getDate();
+
+        BigDecimal getAmount();
+
+        com.sharedledger.domain.transaction.entity.TransactionType getType();
+
+        String getTitle();
+
+        Long getAuthorId();
+
+        String getFingerprint();
+    }
+
+    @Query("""
+            select t.transactionDate as date, t.amount as amount, t.type as type, t.title as title,
+                   t.author.id as authorId, t.importFingerprint as fingerprint
+            from Transaction t
+            where t.book.id = :bookId and t.deletedAt is null
+              and t.transactionDate between :from and :to
+              and (t.visibility = com.sharedledger.domain.transaction.entity.Visibility.BOOK or t.author.id = :userId)
+            order by t.transactionDate, t.id
+            """)
+    List<ImportCompareRow> findVisibleForImportCompare(@Param("bookId") Long bookId, @Param("userId") Long userId,
+                                                       @Param("from") LocalDate from, @Param("to") LocalDate to);
+
+    /** 내가 이 가계부에 이미 가져온(삭제되지 않은) 행 지문 */
+    @Query("""
+            select t.importFingerprint from Transaction t
+            where t.book.id = :bookId and t.author.id = :userId and t.deletedAt is null
+              and t.importFingerprint in :fingerprints
+            """)
+    List<String> findMyImportFingerprints(@Param("bookId") Long bookId, @Param("userId") Long userId,
+                                          @Param("fingerprints") java.util.Collection<String> fingerprints);
+
+    /** 되돌리기: 묶음의 남은 거래를 잠근다 (같은 때 정산에 들어가지 않게) */
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @Query("select t from Transaction t where t.importBatchId = :batchId and t.deletedAt is null order by t.id")
+    List<Transaction> findAliveByImportBatchForUpdate(@Param("batchId") Long batchId);
+
+    interface BatchCountRow {
+        Long getBatchId();
+
+        long getRemaining();
+
+        long getLocked();
+    }
+
+    /** 묶음별 남은 거래 수·정산에 묶인 수 (가져온 사람 본인 화면용) */
+    @Query("""
+            select t.importBatchId as batchId, count(t) as remaining,
+                   sum(case when t.settlementId is not null then 1 else 0 end) as locked
+            from Transaction t
+            where t.importBatchId in :batchIds and t.deletedAt is null
+            group by t.importBatchId
+            """)
+    List<BatchCountRow> countAliveByImportBatch(@Param("batchIds") java.util.Collection<Long> batchIds);
+
     interface DailySumRow {
         LocalDate getDate();
 

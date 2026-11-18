@@ -22,6 +22,7 @@ import com.sharedledger.domain.book.entity.BookMember;
 import com.sharedledger.domain.book.entity.MemberRole;
 import com.sharedledger.domain.book.entity.MemberStatus;
 import com.sharedledger.domain.book.repository.BookMemberRepository;
+import com.sharedledger.domain.transaction.imports.repository.MerchantCategoryRuleRepository;
 import com.sharedledger.domain.user.dto.UserRequests;
 import com.sharedledger.domain.user.dto.UserResponse;
 import com.sharedledger.domain.user.dto.UserSettingsResponse;
@@ -46,6 +47,7 @@ public class UserService {
     private final SessionIssuer sessionIssuer;
     private final AuditLogService auditLogService;
     private final SocialAccountService socialAccountService;
+    private final MerchantCategoryRuleRepository merchantCategoryRuleRepository;
     private final Clock clock;
 
     @Transactional(readOnly = true)
@@ -106,7 +108,7 @@ public class UserService {
      *   <li>다른 활성 구성원이 있는 공유 가계부의 유일한 ADMIN 이면 탈퇴 불가 → 위임 필요</li>
      *   <li>개인 가계부와 혼자 남은 공유 가계부는 소프트 삭제</li>
      *   <li>그 외 공유 가계부에서는 나가기(LEFT). 과거 거래·정산 기록은 유지</li>
-     *   <li>사용자 정보 익명화 + 모든 Refresh Token 폐기 + 소셜 연결 삭제·제공자 연결 끊기(D-37)</li>
+     *   <li>사용자 정보 익명화 + 모든 Refresh Token 폐기 + 소셜 연결 삭제·제공자 연결 끊기(D-37) + 가맹점 카테고리 규칙 삭제</li>
      *   <li>비밀번호가 있으면 재확인, 소셜 전용 계정은 로그인 상태로 확인한다</li>
      * </ul>
      */
@@ -140,6 +142,7 @@ public class UserService {
         }
         user.withdraw(now);
         socialAccountService.removeAllForWithdrawal(userId);
+        merchantCategoryRuleRepository.deleteAllByUserId(userId);   // 가맹점 이름(소비 기록)은 남기지 않는다
         auditLogService.record(userId, null, "USER_WITHDRAWN", "USER", userId,
                 Map.of("leftBooks", memberships.size()));
         refreshTokenService.revokeAllForUser(userId, RevokeReason.WITHDRAWN);

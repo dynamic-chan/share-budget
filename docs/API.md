@@ -83,6 +83,12 @@
 | 400 | PERSONAL_BOOK_RESTRICTED | 개인 가계부 초대·나가기·삭제 |
 | 400 | CANNOT_TARGET_SELF | 자기 자신 제외 |
 | 409 | ALREADY_INVITED | 대기 중인 USER 초대가 이미 있음 |
+| 400 | IMPORT_FILE_EMPTY / IMPORT_FILE_TOO_LARGE | 가져오기 파일 없음 / 5MB 초과 (D-35) |
+| 400 | IMPORT_FILE_UNSUPPORTED / IMPORT_FILE_UNREADABLE / IMPORT_FILE_ENCRYPTED | 엑셀·CSV 가 아님 / 손상 / 암호 걸린 파일 |
+| 400 | IMPORT_INVALID_MAPPING | 직접 고른 열·시트·머리글 줄이 표 범위 밖이거나 날짜·내용·금액 열이 빠짐 |
+| 400 | IMPORT_NO_ROWS / IMPORT_TOO_MANY_ROWS | 가져올 줄 없음(이미 모두 가져온 경우 포함) / 한 번에 500건 초과 |
+| 404 | IMPORT_NOT_FOUND | 없는 묶음 **또는 남이 가져온 묶음** |
+| 409 | IMPORT_ALREADY_REVERTED | 이미 되돌린 묶음 |
 | 500 | INTERNAL_ERROR | 서버 오류(상세 미노출) |
 
 ## 4. 엔드포인트
@@ -162,7 +168,7 @@
 |---|---|---|---|---|
 | ✅ | GET | /books/{bookId}/transactions | 👥 | 목록(페이지). `from,to`(기본 이번 달, 최대 1년), `type,visibility,categoryIds,memberId(결제자),keyword,page,size(≤100)`. 정렬 날짜↓ |
 | ✅ | POST | /books/{bookId}/transactions | 👥 | 등록 → 201 |
-| ✅ | GET | /books/{bookId}/transactions/{txId} | 👥 | 상세(PRIVATE는 작성자만, 그 외 404). `editable`, `locked`, `version` 포함 |
+| ✅ | GET | /books/{bookId}/transactions/{txId} | 👥 | 상세(PRIVATE는 작성자만, 그 외 404). `editable`, `locked`, `imported`(가져온 거래, V2.0), `version` 포함. 목록 항목에도 `imported` |
 | ✅ | PUT | /books/{bookId}/transactions/{txId} | 👥 | 수정(작성자 또는 BOOK 거래의 ADMIN, D-08 / 정산 잠금 409 D-05 / `version` 불일치 409). 공개 범위는 작성자만 변경 |
 | ✅ | DELETE | /books/{bookId}/transactions/{txId} | 👥 | 삭제(소프트) |
 | ✅ | GET | /books/{bookId}/calendar?month=YYYY-MM | 👥 | 일자별 수입·지출 합계 + 월 합계 (요청자가 볼 수 있는 거래 기준). `privateIncome`·`privateExpense` = 그중 내 PRIVATE 거래 금액(공유 가계부만, 통계·대시보드에는 빠진다는 안내용, D-28) |
@@ -188,6 +194,18 @@
 - `RATIO`: ratio 합 = 100, 서버가 금액 계산
 - `AMOUNT`: amount 합 = 거래 금액
 - PRIVATE·개인 가계부: `payerId`, `shares` 무시하고 작성자 본인으로 설정(D-02, D-03)
+
+### 4.8-1 명세서 가져오기 (V2.0, D-35·D-36)
+| 상태 | 메서드 | 경로 | 권한 | 설명 |
+|---|---|---|---|---|
+| ✅ | POST | /books/{bookId}/imports/preview | 👥 | **multipart** `file`(xlsx·xls·CSV·TSV·HTML 로 저장된 xls, 5MB) + 선택 쿼리 `sheet, headerRow, date, title, amount, withdrawal, deposit`(열 번호 0부터, `headerRow=-1` 머리글 없음). 저장 없이 읽기만 → `{fileName, sheets[], sheet, autoDetected, mapping\|null, headerRow, columns[{index,label}], samples[][], rows[]}`. 열을 못 알아보면 `mapping=null`·`rows=[]` → 화면에서 열 지정. `headerRow` 만 보내면 그 줄 기준 열 이름·예시만 다시 보여 줌. 행 `status`: `READY`(기본 선택) / `DUPLICATE`(보이는 거래와 날짜·금액·유형·내용 같음, 기본 제외) / `CANCELLED`(취소·환불·음수, 기본 제외) / `IMPORTED`(내가 이미 가져옴, 선택 불가) / `INVALID`(읽지 못함, `message`). `suggestedCategoryId` = 전에 같은 가맹점에 고른 카테고리. 사용자별 10분 30회 |
+| ✅ | POST | /books/{bookId}/imports | 👥 | 등록 `{fileName, paymentMethodId?, rows[{rowNumber, transactionDate, title, amount, type, occurrence, visibility, categoryId?}] ≤500}` → 201 `{batchId, created, skipped}`. 결제자 = 나, 공유 가계부 BOOK 지출은 활성 구성원 균등 분할, 개인 가계부는 PRIVATE 강제. 이미 가져온 줄은 건너뜀(모두 건너뛰면 400 IMPORT_NO_ROWS). 줄 오류는 "N번째 줄: …" 메시지로 전체 취소. 사용자별 10분 20회 |
+| ✅ | GET | /books/{bookId}/imports | 👥 | **내가** 가져온 최근 20개 `[{id, source, fileName, rowCount, remaining, locked, createdAt, revertedAt}]` |
+| ✅ | DELETE | /books/{bookId}/imports/{batchId} | 가져온 본인 | 되돌리기 → `{deleted, keptLocked}`. 정산에 포함된 거래는 남김. 남의 묶음 404, 이미 되돌림 409 |
+
+- 원본 파일은 디스크·DB 에 남기지 않는다(메모리에서 읽고 버림). 8자리 이상 숫자(카드·계좌 번호)는 `****1234` 로 가려 저장
+- 중복 비교는 요청자가 볼 수 있는 거래만 대상 — 다른 구성원의 나만 보기 거래는 비교에도 쓰지 않는다(핵심 정책 4)
+- nginx 는 이 미리보기 경로만 본문 6MB 허용(`deploy/nginx.conf`), 나머지 `/api/` 는 1MB
 
 ### 4.9 예산 (F05)
 | 상태 | 메서드 | 경로 | 권한 | 설명 |
@@ -242,7 +260,8 @@
 | 4·5 | 개인/공유 가계부 홈 | `/books/:bookId` (월 달력 기본) | GET /books/{id}, /calendar, /summary |
 | 6 | 가계부 선택·전환 | 사이드바/상단 스위처, `/books` | GET /books, POST /books |
 | 7 | 월별 달력 | `/books/:bookId/calendar` | GET /calendar, /transactions?from=&to= |
-| 8 | 거래 목록 | `/books/:bookId/transactions` | GET /transactions |
+| 8 | 거래 목록 | `/books/:bookId/transactions` (가져온 거래 아이콘, 머리에 "가져오기" 버튼) | GET /transactions |
+| + | 명세서 가져오기 | `/books/:bookId/import` — 파일 고르기 → (열 지정) → 미리보기(줄 선택·카테고리·공개 범위·결제수단) → 등록, 내가 가져온 기록·되돌리기 | /imports/preview, POST/GET/DELETE /imports |
 | 9 | 거래 등록·수정 | `/books/:bookId/transactions/new`, `/:txId/edit` | POST/PUT /transactions, GET /categories, /payment-methods, /members |
 | 10 | 거래 상세 | `/books/:bookId/transactions/:txId` | GET /transactions/{id} |
 | 11 | 통계 | `/books/:bookId/stats` | GET /stats/* |
@@ -253,5 +272,5 @@
 | + | 초대 수락 | `/invite/:code` | GET/POST /invitations/{code} |
 
 내비게이션
-- **모바일**: 하단 탭 — 홈 · 달력 · ＋(거래 등록, 중앙 강조) · 통계 · 더보기(예산/정산/구성원/설정). 상단에 가계부 스위처
+- **모바일**: 하단 탭 — 홈 · 달력 · ＋(거래 등록, 중앙 강조) · 통계 · 더보기(거래 내역/명세서 가져오기/예산/정산/구성원/설정). 상단에 가계부 스위처
 - **PC(≥1024px)**: 좌측 사이드바 — 가계부 스위처(개인/공유 그룹 구분) → 메뉴 → 하단 사용자·설정

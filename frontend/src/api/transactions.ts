@@ -51,6 +51,8 @@ export interface Transaction {
   memo: string | null
   locked: boolean
   editable: boolean
+  /** 명세서·문자에서 가져온 거래 */
+  imported: boolean
   version: number
   createdAt: string
   updatedAt: string
@@ -68,6 +70,7 @@ export interface TransactionListItem {
   paymentMethodName: string | null
   mine: boolean
   locked: boolean
+  imported: boolean
 }
 
 export interface TransactionFilter {

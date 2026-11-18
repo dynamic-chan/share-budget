@@ -90,28 +90,28 @@ public final class TransactionDtos {
             Long id, Long bookId, TransactionType type, Visibility visibility, String title, BigDecimal amount,
             LocalDate transactionDate, CategoryRef category, PaymentMethodRef paymentMethod, UserRef payer, UserRef author,
             ShareType shareType, List<ShareResponse> shares, String memo, boolean locked, boolean editable,
-            Long version, Instant createdAt, Instant updatedAt
+            boolean imported, Long version, Instant createdAt, Instant updatedAt
     ) {
         public static TransactionResponse of(Transaction t, boolean editable) {
             return new TransactionResponse(t.getId(), t.getBook().getId(), t.getType(), t.getVisibility(), t.getTitle(),
                     t.getAmount(), t.getTransactionDate(), CategoryRef.of(t.getCategory()),
                     PaymentMethodRef.of(t.getPaymentMethod()), UserRef.of(t.getPayer()), UserRef.of(t.getAuthor()),
                     t.getShareType(), t.getShares().stream().map(ShareResponse::of).toList(), t.getMemo(),
-                    t.isLocked(), editable, t.getVersion(), t.getCreatedAt(), t.getUpdatedAt());
+                    t.isLocked(), editable, t.isImported(), t.getVersion(), t.getCreatedAt(), t.getUpdatedAt());
         }
     }
 
-    /** 목록 항목 (부담 내역 제외). mine = 내가 작성한 거래 */
+    /** 목록 항목 (부담 내역 제외). mine = 내가 작성한 거래, imported = 명세서·문자에서 가져온 거래 */
     public record TransactionListItem(
             Long id, TransactionType type, Visibility visibility, String title, BigDecimal amount,
             LocalDate transactionDate, CategoryRef category, String payerNickname, String paymentMethodName,
-            boolean mine, boolean locked
+            boolean mine, boolean locked, boolean imported
     ) {
         public static TransactionListItem of(Transaction t, Long currentUserId) {
             return new TransactionListItem(t.getId(), t.getType(), t.getVisibility(), t.getTitle(), t.getAmount(),
                     t.getTransactionDate(), CategoryRef.of(t.getCategory()), t.getPayer().getNickname(),
                     t.getPaymentMethod() == null ? null : t.getPaymentMethod().getName(),
-                    t.getAuthor().getId().equals(currentUserId), t.isLocked());
+                    t.getAuthor().getId().equals(currentUserId), t.isLocked(), t.isImported());
         }
     }
 

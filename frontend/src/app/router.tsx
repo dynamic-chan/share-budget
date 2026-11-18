@@ -56,6 +56,7 @@ export const router = createBrowserRouter([
                   { path: 'transactions', lazy: page(() => import('@/pages/transactions/TransactionListPage'), (m) => m.TransactionListPage) },
                   { path: 'transactions/new', lazy: page(() => import('@/pages/transactions/TransactionFormPage'), (m) => m.TransactionFormPage) },
                   { path: 'transactions/:txId', lazy: page(() => import('@/pages/transactions/TransactionDetailPage'), (m) => m.TransactionDetailPage) },
+                  { path: 'import', lazy: page(() => import('@/pages/transactions/ImportPage'), (m) => m.ImportPage) },
                   { path: 'transactions/:txId/edit', lazy: page(() => import('@/pages/transactions/TransactionFormPage'), (m) => m.TransactionFormPage) },
                   { path: 'stats', lazy: page(() => import('@/pages/stats/StatsPage'), (m) => m.StatsPage) },
                   { path: 'budgets', lazy: page(() => import('@/pages/budgets/BudgetsPage'), (m) => m.BudgetsPage) },

@@ -22,7 +22,8 @@ export function useNavItems() {
   const calendar: NavItem = { key: 'calendar', label: '달력', icon: 'calendar', to: bookPath('calendar') }
   const transactions: NavItem = { key: 'transactions', label: '거래 내역', icon: 'list', to: bookPath('transactions') }
   const newTransaction: NavItem = { key: 'new', label: '거래 등록', icon: 'plus', to: bookPath('transactions/new') }
-  const stats: NavItem = { key: 'stats', label: '통계', icon: 'chart', to: bookPath('stats') }
+  const importStatement: NavItem = { key: 'import', label: '명세서 가져오기', icon: 'upload', to: bookPath('import') }
+  const stats: NavItem ={ key: 'stats', label: '통계', icon: 'chart', to: bookPath('stats') }
   const budgets: NavItem = { key: 'budgets', label: '예산', icon: 'wallet', to: bookPath('budgets') }
   const settlements: NavItem = { key: 'settlements', label: '정산', icon: 'swap', to: bookPath('settlements') }
   const members: NavItem = { key: 'members', label: '구성원', icon: 'users', to: bookPath('members') }
@@ -35,6 +36,6 @@ export function useNavItems() {
     /** 모바일 하단 탭 (가운데 = 거래 등록) */
     bottom: { left: [home, calendar], center: newTransaction, right: [stats, more] },
     /** 모바일 더보기 화면 */
-    more: [transactions, budgets, settlements, members, settings],
+    more: [transactions, importStatement, budgets, settlements, members, settings],
   }
 }

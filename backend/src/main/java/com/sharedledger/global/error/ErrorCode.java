@@ -87,7 +87,19 @@ public enum ErrorCode {
     BUDGET_ALREADY_EXISTS(HttpStatus.CONFLICT, "이미 예산이 설정된 달입니다."),
     NOTHING_TO_SETTLE(HttpStatus.BAD_REQUEST, "기간 안에 정산할 공유 지출이 없습니다."),
     SETTLEMENT_NOT_FOUND(HttpStatus.NOT_FOUND, "정산을 찾을 수 없습니다."),
-    INVALID_SETTLEMENT_STATUS(HttpStatus.CONFLICT, "현재 상태에서는 할 수 없는 작업입니다.");
+    INVALID_SETTLEMENT_STATUS(HttpStatus.CONFLICT, "현재 상태에서는 할 수 없는 작업입니다."),
+
+    // 명세서 가져오기 (V2.0 2단계, D-35·D-36). 파일 내용은 메시지에 담지 않는다
+    IMPORT_FILE_EMPTY(HttpStatus.BAD_REQUEST, "빈 파일입니다. 내려받은 명세서 파일을 다시 확인해 주세요."),
+    IMPORT_FILE_TOO_LARGE(HttpStatus.BAD_REQUEST, "파일이 너무 큽니다. 5MB 이하 파일만 올릴 수 있어요. 기간을 나눠 내려받아 주세요."),
+    IMPORT_FILE_UNSUPPORTED(HttpStatus.BAD_REQUEST, "읽을 수 없는 형식입니다. 엑셀(xlsx·xls) 또는 CSV 파일을 올려 주세요."),
+    IMPORT_FILE_UNREADABLE(HttpStatus.BAD_REQUEST, "파일을 읽지 못했습니다. 파일이 손상되지 않았는지 확인해 주세요."),
+    IMPORT_FILE_ENCRYPTED(HttpStatus.BAD_REQUEST, "비밀번호가 걸린 파일입니다. 엑셀에서 비밀번호를 해제하고 저장한 뒤 다시 올려 주세요."),
+    IMPORT_INVALID_MAPPING(HttpStatus.BAD_REQUEST, "날짜·내용·금액 열을 확인해 주세요."),
+    IMPORT_NO_ROWS(HttpStatus.BAD_REQUEST, "가져올 내역이 없습니다."),
+    IMPORT_TOO_MANY_ROWS(HttpStatus.BAD_REQUEST, "한 번에 500건까지 가져올 수 있어요. 기간을 나눠 주세요."),
+    IMPORT_NOT_FOUND(HttpStatus.NOT_FOUND, "가져오기 기록을 찾을 수 없습니다."),
+    IMPORT_ALREADY_REVERTED(HttpStatus.CONFLICT, "이미 되돌린 가져오기입니다.");
 
     private final HttpStatus status;
     private final String message;

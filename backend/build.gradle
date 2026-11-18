@@ -30,6 +30,8 @@ ext {
     zonkyVersion = '2.8.0'               // Docker 없이 실제 PostgreSQL 로 테스트
     embeddedPostgresVersion = '2.2.2'
     postgresBinariesVersion = '17.11.0'  // Supabase 와 같은 PostgreSQL 17
+    poiVersion = '5.4.1'                 // 명세서 엑셀(xlsx·xls) 읽기 — 값만 읽고 수식·매크로는 실행하지 않는다
+    jsoupVersion = '1.20.1'              // 엑셀로 받은 HTML 표(국내 은행·카드사 일부) 읽기
 }
 
 dependencies {
@@ -43,6 +45,8 @@ dependencies {
     implementation 'org.flywaydb:flyway-database-postgresql'
     implementation "org.springdoc:springdoc-openapi-starter-webmvc-ui:${springdocVersion}"
     implementation "io.jsonwebtoken:jjwt-api:${jjwtVersion}"
+    implementation "org.apache.poi:poi-ooxml:${poiVersion}"
+    implementation "org.jsoup:jsoup:${jsoupVersion}"
 
     runtimeOnly 'org.postgresql:postgresql'
     runtimeOnly "io.jsonwebtoken:jjwt-impl:${jjwtVersion}"

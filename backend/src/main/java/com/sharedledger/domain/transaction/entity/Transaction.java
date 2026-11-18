@@ -98,6 +98,14 @@ public class Transaction extends SoftDeletableEntity {
     @Column(name = "recurring_transaction_id")
     private Long recurringTransactionId;
 
+    /** 명세서·문자에서 가져온 거래의 묶음 (직접 입력은 null, D-35) */
+    @Column(name = "import_batch_id")
+    private Long importBatchId;
+
+    /** 가져온 행 지문 — 같은 행을 두 번 넣지 않기 위함 (D-36) */
+    @Column(name = "import_fingerprint", length = 64)
+    private String importFingerprint;
+
     @Version
     @Column(nullable = false)
     private Long version;
@@ -153,6 +161,16 @@ public class Transaction extends SoftDeletableEntity {
      */
     public void clearShares() {
         shares.clear();
+    }
+
+    /** 가져오기로 등록한 거래 표시 (등록 직후, 저장 전에만) */
+    public void markImported(Long batchId, String fingerprint) {
+        this.importBatchId = batchId;
+        this.importFingerprint = fingerprint;
+    }
+
+    public boolean isImported() {
+        return importBatchId != null;
     }
 
     public boolean isPrivate() {

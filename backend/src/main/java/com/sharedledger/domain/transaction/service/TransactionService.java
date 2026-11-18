@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.function.Function;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -95,16 +96,50 @@ public class TransactionService {
     @Transactional
     public TransactionResponse create(Long bookId, Long userId, SaveRequest request) {
         BookMember me = bookAccessService.requireMember(bookId, userId);
-        Draft draft = resolve(me.getBook(), me.getUser(), request);
-
-        Transaction tx = Transaction.create(me.getBook(), request.type(), draft.visibility(), request.title().trim(),
-                draft.amount(), request.transactionDate(), draft.category(), draft.paymentMethod(), draft.payer(),
-                me.getUser(), draft.shareType(), trimToNull(request.memo()));
-        draft.shares().forEach(s -> tx.addShare(s.user(), s.ratio(), s.amount()));
+        Transaction tx = build(me, request, participantsLoader(bookId));
         transactionRepository.save(tx);
 
         audit(userId, bookId, "TRANSACTION_CREATED", tx);
         return TransactionResponse.of(tx, canEdit(tx, me));
+    }
+
+    /**
+     * 여러 건을 한 번에 등록하는 등록기 (명세서 가져오기). 검증·부담 계산은 {@link #create} 와 같고,
+     * 구성원 목록은 한 번만 읽는다. 권한 검증·트랜잭션·감사 로그는 호출하는 쪽이 맡는다.
+     */
+    public BulkCreator bulkCreator(BookMember me) {
+        Supplier<Map<Long, User>> loader = participantsLoader(me.getBook().getId());
+        Map<Long, User> cache = new LinkedHashMap<>();
+        Supplier<Map<Long, User>> cached = () -> {
+            if (cache.isEmpty()) cache.putAll(loader.get());
+            return cache;
+        };
+        return (request, importBatchId, importFingerprint) -> {
+            Transaction tx = build(me, request, cached);
+            tx.markImported(importBatchId, importFingerprint);
+            return transactionRepository.save(tx);
+        };
+    }
+
+    @FunctionalInterface
+    public interface BulkCreator {
+        Transaction create(SaveRequest request, Long importBatchId, String importFingerprint);
+    }
+
+    private Transaction build(BookMember me, SaveRequest request, Supplier<Map<Long, User>> bookParticipants) {
+        Draft draft = resolve(me.getBook(), me.getUser(), request, bookParticipants);
+        Transaction tx = Transaction.create(me.getBook(), request.type(), draft.visibility(), request.title().trim(),
+                draft.amount(), request.transactionDate(), draft.category(), draft.paymentMethod(), draft.payer(),
+                me.getUser(), draft.shareType(), trimToNull(request.memo()));
+        draft.shares().forEach(s -> tx.addShare(s.user(), s.ratio(), s.amount()));
+        return tx;
+    }
+
+    /** 공유 가계부의 활성 구성원 (가입 순서 유지) */
+    private Supplier<Map<Long, User>> participantsLoader(Long bookId) {
+        return () -> bookMemberRepository.findActiveWithUserByBookId(bookId).stream()
+                .map(BookMember::getUser)
+                .collect(Collectors.toMap(User::getId, Function.identity(), (a, b) -> a, LinkedHashMap::new));
     }
 
     @Transactional(readOnly = true)
@@ -130,7 +165,8 @@ public class TransactionService {
         // 행을 잠그고 version 을 즉시 올린다: 동시 수정은 둘 중 하나가 409, 부담 내역만 바뀌어도 version 증가
         entityManager.lock(tx, LockModeType.PESSIMISTIC_FORCE_INCREMENT);
 
-        Draft draft = resolve(me.getBook(), tx.getAuthor(), withDefaultVisibility(request, tx.getVisibility()));
+        Draft draft = resolve(me.getBook(), tx.getAuthor(), withDefaultVisibility(request, tx.getVisibility()),
+                participantsLoader(bookId));
         tx.update(request.type(), draft.visibility(), request.title().trim(), draft.amount(), request.transactionDate(),
                 draft.category(), draft.paymentMethod(), draft.payer(), draft.shareType(), trimToNull(request.memo()));
         tx.clearShares();
@@ -211,15 +247,13 @@ public class TransactionService {
      * 요청을 정책에 맞게 해석·검증한다.
      * 공개 범위가 BOOK 이면 결제자·부담자는 활성 구성원이어야 하고, PRIVATE 이면 작성자 본인으로 고정한다.
      */
-    private Draft resolve(Book book, User author, SaveRequest request) {
+    private Draft resolve(Book book, User author, SaveRequest request, Supplier<Map<Long, User>> bookParticipants) {
         BigDecimal amount = MoneyUtils.requireWon(request.amount());
         Visibility visibility = book.isPersonal() ? Visibility.PRIVATE
                 : (request.visibility() == null ? Visibility.BOOK : request.visibility());
 
         Map<Long, User> participants = visibility == Visibility.BOOK
-                ? bookMemberRepository.findActiveWithUserByBookId(book.getId()).stream()
-                        .map(BookMember::getUser)
-                        .collect(Collectors.toMap(User::getId, Function.identity(), (a, b) -> a, LinkedHashMap::new))
+                ? bookParticipants.get()
                 : Map.of(author.getId(), author);
 
         User payer = visibility == Visibility.PRIVATE || request.payerId() == null

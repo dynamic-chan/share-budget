@@ -5,6 +5,13 @@ spring:
   profiles:
     default: local
 
+  # 명세서 가져오기 업로드 (D-35). 파일은 메모리에서만 읽고 저장하지 않는다. nginx 도 이 경로만 6m 허용
+  servlet:
+    multipart:
+      max-file-size: 5MB
+      max-request-size: 6MB
+      file-size-threshold: 6MB
+
   datasource:
     url: ${DB_URL}
     username: ${DB_USERNAME}

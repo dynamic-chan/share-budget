@@ -28,6 +28,11 @@ export function TransactionRow({ bookId, item, shared }: { bookId: number; item:
         <span className="flex items-center gap-1.5">
           <span className="truncate font-medium">{item.title}</span>
           {shared && item.visibility === 'PRIVATE' && <Badge tone="personal">나만 보기</Badge>}
+          {item.imported && (
+            <span title="명세서에서 가져옴" aria-label="명세서에서 가져옴" className="text-ink-subtle">
+              <Icon name="upload" size={14} />
+            </span>
+          )}
           {item.locked && (
             <span title="정산에 포함됨" aria-label="정산에 포함됨" className="text-ink-subtle">
               <Icon name="swap" size={14} />
