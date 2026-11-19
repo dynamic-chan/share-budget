@@ -28,6 +28,7 @@ hs_err_pid*
 # Frontend (Node / Vite)
 frontend/node_modules/
 frontend/dist/
+frontend/dist.tgz
 frontend/coverage/
 frontend/*.tsbuildinfo
 *.local
