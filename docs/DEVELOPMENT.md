@@ -218,6 +218,36 @@ node e2e/run.mjs
 | 프론트 | `tsc`, ESLint | |
 | E2E (실제 서버) | `node e2e/run.mjs` — Node 내장 fetch·WebSocket(Chrome DevTools Protocol), 외부 의존성 없음 | 전체 기능 시나리오 46개 + 보안 매트릭스(비구성원 404·비로그인 401·PRIVATE 유출 검사) + 17개 화면 × 모바일·PC 화면 점검. 상세: [e2e/README.md](../e2e/README.md) |
 
+## 3-1. 브랜치·버전·배포 흐름 (2026-11-19부터)
+
+`main` = 운영 서버에 올라가 있는 상태. **main 에 직접 커밋하지 않는다.**
+
+| 단계 | 하는 일 |
+|---|---|
+| 1. 브랜치 | main 최신에서 작업 브랜치를 딴다. `feature/<기능>`(예: `feature/sms-import`), `fix/<문제>`, `docs/<문서>`, `chore/<정리>` |
+| 2. 커밋 | 작은 단위로 커밋. 제목은 한국어로 무엇이 바뀌었는지, 결정 사항이면 `(D-xx)` |
+| 3. 검증 | `./gradlew build`(테스트 포함), `npm run lint && npm run build` 통과 |
+| 4. PR | 브랜치를 올리고 main 으로 PR. 본문 = 바뀐 것 / DB 변경 / 테스트 결과 / 배포 시 할 일(nginx·환경 변수 등) |
+| 5. 합치기 | 검증 통과 후 **사용자가 PR 을 확인하고 직접** squash merge(PR 하나 = main 커밋 하나), 작업 브랜치 삭제 |
+| 6. 태그 | 배포할 main 커밋에 주석 태그 `git tag -a vX.Y.Z -m "<요약>"` → `git push origin vX.Y.Z` |
+| 7. 배포 | 그 태그 기준으로 빌드해 배포 ([DEPLOYMENT.md §7](DEPLOYMENT.md)). 문제 있으면 이전 태그로 되돌린다 |
+
+**버전 번호** `vMAJOR.MINOR.PATCH`
+- MAJOR: 큰 단계(V1 → V2)
+- MINOR: 기능 추가
+- PATCH: 버그 수정만
+- 큰 단계를 나눠 배포하는 중이면 `-beta.N` (예: V2.0 3단계 전까지 `v2.0.0-beta.N`, 모두 끝나면 `v2.0.0`)
+
+**지난 태그**
+
+| 태그 | 내용 |
+|---|---|
+| `v1.0.0` | 첫 운영 배포 (MVP + 랜딩·비밀번호 재설정·약관) |
+| `v1.1.0` | 설치형 웹앱 |
+| `v1.2.0` | 달력 개선, 나만 보기 복원 (V1 마지막) |
+| `v2.0.0-beta.1` | 간편 로그인, 서비스 이름 같이가 |
+| `v2.0.0-beta.2` | 명세서 파일 가져오기 |
+
 ## 4. 단계별 구현 계획
 
 | STEP | 내용 | 산출물 | 완료 기준 |

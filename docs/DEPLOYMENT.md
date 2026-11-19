@@ -265,7 +265,9 @@ E2E 점검(`node e2e/run.mjs`)은 테스트 계정을 만들므로 **운영에 �
 ## 7. 업데이트 배포와 롤백
 
 ```bash
-# 0) 로컬: 테스트 통과 확인 (./gradlew clean build, npm run lint && npm run build)
+# 0) 로컬: PR 을 main 에 합치고 배포할 커밋에 버전 태그 (DEVELOPMENT.md §3-1)
+#    git switch main && git pull && git tag -a vX.Y.Z -m "<요약>" && git push origin vX.Y.Z
+#    테스트 통과 확인 (./gradlew clean build, npm run lint && npm run build)
 # 1) 새 마이그레이션이 있으면 DB 백업 먼저 (§7.1)
 # 2) 백엔드: jar 교체 → 재시작 (기동 시 Flyway 가 새 마이그레이션 적용)
 sudo cp /opt/shared-ledger/app.jar /opt/shared-ledger/app.jar.prev
@@ -278,6 +280,7 @@ sudo rsync -a --delete frontend/dist/ /var/www/shared-ledger/
 **롤백**
 - 백엔드: `app.jar.prev` 로 되돌리고 재시작. 단, **이미 적용된 마이그레이션은 되돌려지지 않는다** — 마이그레이션은 항상 이전 버전 코드와도 호환되게(컬럼 추가는 nullable 로, 삭제는 다음 배포에서) 작성한다. 호환되지 않는 변경이면 §7.1 백업으로 복구한다.
 - 프론트: 이전 `dist` 를 다시 복사.
+- 서버의 `.prev` 백업보다 더 이전으로 가야 하면 그 버전 태그를 체크아웃해 다시 빌드·배포한다 (`git switch --detach v2.0.0-beta.1`).
 
 ### 7.1 DB 백업·복구
 
