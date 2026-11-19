@@ -228,7 +228,7 @@ node e2e/run.mjs
 | 2. 커밋 | 작은 단위로 커밋. 제목은 한국어로 무엇이 바뀌었는지, 결정 사항이면 `(D-xx)` |
 | 3. 검증 | `./gradlew build`(테스트 포함), `npm run lint && npm run build` 통과 |
 | 4. PR | 브랜치를 올리고 main 으로 PR. 본문 = 바뀐 것 / DB 변경 / 테스트 결과 / 배포 시 할 일(nginx·환경 변수 등) |
-| 5. 합치기 | 검증 통과 후 **squash merge**(PR 하나 = main 커밋 하나), 작업 브랜치 삭제 |
+| 5. 합치기 | 검증 통과 후 **사용자가 PR 을 확인하고 직접** squash merge(PR 하나 = main 커밋 하나), 작업 브랜치 삭제 |
 | 6. 태그 | 배포할 main 커밋에 주석 태그 `git tag -a vX.Y.Z -m "<요약>"` → `git push origin vX.Y.Z` |
 | 7. 배포 | 그 태그 기준으로 빌드해 배포 ([DEPLOYMENT.md §7](DEPLOYMENT.md)). 문제 있으면 이전 태그로 되돌린다 |
 
