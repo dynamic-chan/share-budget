@@ -1,3 +1,5 @@
+import type { ReactNode } from 'react'
+import { Link } from 'react-router'
 import { formatAmount } from '@/lib/format'
 
 export interface BarItem {
@@ -9,6 +11,8 @@ export interface BarItem {
   color?: string | null
   /** 펼쳐 볼 세부 내역 (막대 기준은 이 항목 값) */
   children?: BarItem[]
+  /** 누르면 이동할 곳 (예: 그 카테고리의 거래 목록) */
+  to?: string
 }
 
 /**
@@ -23,19 +27,22 @@ export function BarList({ items, max, emptyText = '데이터가 없어요' }: { 
     <ul className="space-y-3">
       {items.map((item) => (
         <li key={item.key}>
-          <div className="mb-1 flex items-baseline justify-between gap-3 text-sm">
-            <span className="truncate font-medium">{item.label}</span>
-            <span className="shrink-0 tabular-nums">
-              {item.note && <span className="mr-2 text-xs text-ink-subtle">{item.note}</span>}
-              <span className="font-semibold">{formatAmount(item.value)}</span>
-            </span>
-          </div>
-          <div className="h-2 overflow-hidden rounded-full bg-canvas" aria-hidden="true">
-            <div
-              className="h-full rounded-full"
-              style={{ width: `${Math.max((item.value / top) * 100, item.value > 0 ? 2 : 0)}%`, backgroundColor: item.color ?? 'var(--color-accent-strong)' }}
-            />
-          </div>
+          <Row to={item.to}>
+            <div className="mb-1 flex items-baseline justify-between gap-3 text-sm">
+              <span className="truncate font-medium">{item.label}</span>
+              <span className="shrink-0 tabular-nums">
+                {item.note && <span className="mr-2 text-xs text-ink-subtle">{item.note}</span>}
+                <span className="font-semibold">{formatAmount(item.value)}</span>
+                {item.to && <span className="ml-1.5 text-ink-subtle" aria-hidden="true">›</span>}
+              </span>
+            </div>
+            <div className="h-2 overflow-hidden rounded-full bg-canvas" aria-hidden="true">
+              <div
+                className="h-full rounded-full"
+                style={{ width: `${Math.max((item.value / top) * 100, item.value > 0 ? 2 : 0)}%`, backgroundColor: item.color ?? 'var(--color-accent-strong)' }}
+              />
+            </div>
+          </Row>
           {item.children && item.children.length > 0 && (
             <details className="group mt-2">
               <summary className="inline-flex h-8 cursor-pointer list-none items-center gap-1 rounded-lg px-1 text-xs font-medium text-ink-muted hover:text-ink [&::-webkit-details-marker]:hidden">
@@ -50,5 +57,15 @@ export function BarList({ items, max, emptyText = '데이터가 없어요' }: { 
         </li>
       ))}
     </ul>
+  )
+}
+
+/** 이동할 곳이 있으면 줄 전체를 링크로 (터치 영역을 넓게) */
+function Row({ to, children }: { to?: string; children: ReactNode }) {
+  if (!to) return <div>{children}</div>
+  return (
+    <Link to={to} className="-mx-2 block rounded-lg px-2 py-1.5 transition-colors hover:bg-accent-soft focus-visible:outline-2 focus-visible:outline-accent-strong">
+      {children}
+    </Link>
   )
 }

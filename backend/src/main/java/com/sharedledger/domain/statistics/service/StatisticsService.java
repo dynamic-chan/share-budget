@@ -32,7 +32,10 @@ import com.sharedledger.global.util.AppTime;
 
 import lombok.RequiredArgsConstructor;
 
-/** 통계 (F06). 범위는 {@link StatisticsRepository} 참고 (공유 = BOOK 거래만, D-03). */
+/**
+ * 통계 (F06). 범위는 {@link StatisticsRepository} 참고 (공유 = BOOK 거래만, D-03).
+ * includeMyPrivate = 요청자 본인의 나만 보기 거래 포함 (D-42, 월 요약·카테고리·연간만. 구성원별은 항상 BOOK 만).
+ */
 @Service
 @RequiredArgsConstructor
 public class StatisticsService {
@@ -44,11 +47,11 @@ public class StatisticsService {
     private final Clock clock;
 
     @Transactional(readOnly = true)
-    public MonthlyResponse monthly(Long bookId, Long userId, YearMonth month) {
+    public MonthlyResponse monthly(Long bookId, Long userId, YearMonth month, boolean includeMyPrivate) {
         bookAccessService.requireMember(bookId, userId);
         YearMonth target = month == null ? AppTime.thisMonth(clock) : month;
-        Totals current = totals(bookId, userId, target);
-        Totals previous = totals(bookId, userId, target.minusMonths(1));
+        Totals current = totals(bookId, userId, target, includeMyPrivate);
+        Totals previous = totals(bookId, userId, target.minusMonths(1), includeMyPrivate);
         return new MonthlyResponse(target, current, previous,
                 current.income().subtract(previous.income()), current.expense().subtract(previous.expense()),
                 rate(current.income(), previous.income()), rate(current.expense(), previous.expense()));
@@ -56,10 +59,15 @@ public class StatisticsService {
 
     @Transactional(readOnly = true)
     public CategoryResponse categories(Long bookId, Long userId, YearMonth month, TransactionType type) {
+        return categories(bookId, userId, month, type, false);
+    }
+
+    @Transactional(readOnly = true)
+    public CategoryResponse categories(Long bookId, Long userId, YearMonth month, TransactionType type, boolean includeMyPrivate) {
         bookAccessService.requireMember(bookId, userId);
         YearMonth target = month == null ? AppTime.thisMonth(clock) : month;
         TransactionType t = type == null ? TransactionType.EXPENSE : type;
-        var sums = statisticsRepository.sumByCategory(bookId, userId, t, target.atDay(1), target.atEndOfMonth());
+        var sums = statisticsRepository.sumByCategory(bookId, userId, t, target.atDay(1), target.atEndOfMonth(), includeMyPrivate);
         BigDecimal total = sums.stream().map(CategorySum::total).reduce(BigDecimal.ZERO, BigDecimal::add);
         return new CategoryResponse(target, t, total, rollUp(sums, total));
     }
@@ -111,10 +119,10 @@ public class StatisticsService {
     }
 
     @Transactional(readOnly = true)
-    public YearlyResponse yearly(Long bookId, Long userId, Integer year) {
+    public YearlyResponse yearly(Long bookId, Long userId, Integer year, boolean includeMyPrivate) {
         bookAccessService.requireMember(bookId, userId);
         int y = year == null ? AppTime.today(clock).getYear() : year;
-        var sums = statisticsRepository.sumByMonth(bookId, userId, y);
+        var sums = statisticsRepository.sumByMonth(bookId, userId, y, includeMyPrivate);
         List<MonthPoint> months = IntStream.rangeClosed(1, 12)
                 .mapToObj(m -> new MonthPoint(m, pick(sums, m, TransactionType.INCOME), pick(sums, m, TransactionType.EXPENSE)))
                 .toList();
@@ -123,10 +131,10 @@ public class StatisticsService {
         return new YearlyResponse(y, months, Totals.of(income, expense));
     }
 
-    /** 대시보드에서도 쓰는 가계부 1개의 월 합계 */
-    @Transactional(readOnly = true)
-    public Totals totals(Long bookId, Long userId, YearMonth month) {
-        List<BookTypeSum> sums = statisticsRepository.sumByBookAndType(List.of(bookId), userId, month.atDay(1), month.atEndOfMonth());
+    /** 가계부 1개의 월 합계 */
+    private Totals totals(Long bookId, Long userId, YearMonth month, boolean includeMyPrivate) {
+        List<BookTypeSum> sums = statisticsRepository.sumByBookAndType(List.of(bookId), userId, month.atDay(1), month.atEndOfMonth(),
+                includeMyPrivate);
         return Totals.of(sumOf(sums, TransactionType.INCOME), sumOf(sums, TransactionType.EXPENSE));
     }
 

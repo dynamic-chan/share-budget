@@ -11,35 +11,60 @@ import { Card } from '@/components/ui/Card'
 import { MonthNavigator } from '@/components/ui/MonthNavigator'
 import { SegmentedControl } from '@/components/ui/SegmentedControl'
 import { ErrorState, LoadingState } from '@/components/ui/StateViews'
+import { Switch } from '@/components/ui/Switch'
 import { useScopedBook } from '@/features/books/hooks'
 import { isValidMonth, thisMonth } from '@/lib/date'
 import { categoryColor } from '@/lib/categoryColor'
 import { formatAmount, formatCompact } from '@/lib/format'
+import { usePrefsStore } from '@/stores/prefsStore'
 
-/** 통계 (/books/:bookId/stats) — 공유 가계부는 공유 거래만 집계 (D-03) */
+/**
+ * 통계 (/books/:bookId/stats) — 공유 가계부는 공유 거래만 집계 (D-03).
+ * ‘내 나만 보기 포함’을 켜면 월 요약·카테고리·연간에 내 나만 보기 거래를 더한다 (D-42). 구성원별은 항상 공유 거래만.
+ */
 export function StatsPage() {
   const book = useScopedBook()
   const shared = book.type === 'SHARED'
   const [params, setParams] = useSearchParams()
   const month = isValidMonth(params.get('month')) ? params.get('month')! : thisMonth()
   const setMonth = (m: string) => setParams({ month: m }, { replace: true })
+  const includeMyPrivateSetting = usePrefsStore((s) => s.includeMyPrivate)
+  const setIncludeMyPrivate = usePrefsStore((s) => s.setIncludeMyPrivate)
+  const includeMyPrivate = shared && includeMyPrivateSetting
 
   return (
     <>
-      <PageHeader title="통계" description={shared ? `${book.name} · 함께 보는 거래 기준 (나만 보기 거래 제외)` : book.name} />
-      <div className="mb-4"><MonthNavigator month={month} onChange={setMonth} /></div>
+      <PageHeader
+        title="통계"
+        description={shared ? `${book.name} · 함께 보는 거래 기준${includeMyPrivate ? ' + 내 나만 보기 거래' : ' (나만 보기 거래 제외)'}` : book.name}
+      />
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+        <MonthNavigator month={month} onChange={setMonth} />
+        {shared && (
+          <Switch
+            checked={includeMyPrivate}
+            onChange={setIncludeMyPrivate}
+            label="내 나만 보기 포함"
+            description="다른 구성원의 나만 보기는 들어가지 않아요"
+            className="w-full rounded-xl bg-surface px-4 py-2.5 ring-1 ring-line sm:w-auto sm:gap-5"
+          />
+        )}
+      </div>
       <div className="grid gap-4 lg:grid-cols-2">
-        <MonthlyCard bookId={book.id} month={month} />
-        <CategoryCard bookId={book.id} month={month} />
+        <MonthlyCard bookId={book.id} month={month} includeMyPrivate={includeMyPrivate} />
+        <CategoryCard bookId={book.id} month={month} includeMyPrivate={includeMyPrivate} shared={shared} />
         {shared && <MemberCard bookId={book.id} month={month} />}
-        <YearlyCard bookId={book.id} year={Number(month.slice(0, 4))} />
+        <YearlyCard bookId={book.id} year={Number(month.slice(0, 4))} includeMyPrivate={includeMyPrivate} />
       </div>
     </>
   )
 }
 
-function MonthlyCard({ bookId, month }: { bookId: number; month: string }) {
-  const q = useQuery({ queryKey: ['stats', bookId, 'monthly', month], queryFn: () => statsApi.monthly(bookId, month) })
+function MonthlyCard({ bookId, month, includeMyPrivate }: { bookId: number; month: string; includeMyPrivate: boolean }) {
+  const q = useQuery({
+    queryKey: ['stats', bookId, 'monthly', month, includeMyPrivate],
+    queryFn: () => statsApi.monthly(bookId, month, includeMyPrivate),
+  })
   return (
     <Card title="이번 달 요약">
       {q.isPending && <LoadingState lines={3} />}
@@ -77,9 +102,19 @@ function CompareRow({ label, type, data }: { label: string; type: TransactionTyp
   )
 }
 
-function CategoryCard({ bookId, month }: { bookId: number; month: string }) {
+function CategoryCard({ bookId, month, includeMyPrivate, shared }: { bookId: number; month: string; includeMyPrivate: boolean; shared: boolean }) {
   const [type, setType] = useState<TransactionType>('EXPENSE')
-  const q = useQuery({ queryKey: ['stats', bookId, 'categories', month, type], queryFn: () => statsApi.categories(bookId, month, type) })
+  const q = useQuery({
+    queryKey: ['stats', bookId, 'categories', month, type, includeMyPrivate],
+    queryFn: () => statsApi.categories(bookId, month, type, includeMyPrivate),
+  })
+  // 그 달·그 카테고리 거래 목록. 상위 카테고리로 거르면 세부 항목 거래도 나온다 (D-40).
+  // 공유 가계부에서 스위치가 꺼져 있으면 통계와 같은 범위(함께 보기)만
+  const listLink = (categoryId: number) => {
+    const p = new URLSearchParams({ month, type, category: String(categoryId) })
+    if (shared && !includeMyPrivate) p.set('visibility', 'BOOK')
+    return `/books/${bookId}/transactions?${p}`
+  }
   return (
     <Card
       title="카테고리별"
@@ -105,7 +140,17 @@ function CategoryCard({ bookId, month }: { bookId: number; month: string }) {
               value: c.amount,
               note: `${c.ratio}%`,
               color,
-              children: c.children?.map((s) => ({ key: `${s.categoryId}-${s.name}`, label: `${s.name} · ${s.count}건`, value: s.amount, note: `${s.ratio}%`, color })),
+              // 미분류는 목록에서 따로 거를 수 없어 링크 없음
+              to: c.categoryId != null ? listLink(c.categoryId) : undefined,
+              children: c.children?.map((s) => ({
+                key: `${s.categoryId}-${s.name}`,
+                label: `${s.name} · ${s.count}건`,
+                value: s.amount,
+                note: `${s.ratio}%`,
+                color,
+                // '세부 미지정'(상위에 바로 기록)은 상위로 거르면 세부 항목까지 섞여 링크 없음
+                to: s.categoryId != null && s.categoryId !== c.categoryId ? listLink(s.categoryId) : undefined,
+              })),
             }
           })}
           emptyText={type === 'EXPENSE' ? '이번 달 지출이 없어요' : '이번 달 수입이 없어요'}
@@ -150,8 +195,11 @@ function MemberCard({ bookId, month }: { bookId: number; month: string }) {
   )
 }
 
-function YearlyCard({ bookId, year }: { bookId: number; year: number }) {
-  const q = useQuery({ queryKey: ['stats', bookId, 'yearly', year], queryFn: () => statsApi.yearly(bookId, year) })
+function YearlyCard({ bookId, year, includeMyPrivate }: { bookId: number; year: number; includeMyPrivate: boolean }) {
+  const q = useQuery({
+    queryKey: ['stats', bookId, 'yearly', year, includeMyPrivate],
+    queryFn: () => statsApi.yearly(bookId, year, includeMyPrivate),
+  })
   const max = q.data ? Math.max(...q.data.months.flatMap((m) => [m.income, m.expense]), 1) : 1
   return (
     <Card title={`${year}년 월별 추이`}>

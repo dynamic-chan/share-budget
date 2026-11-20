@@ -109,6 +109,50 @@ class StatisticsAndDashboardIntegrationTest {
     }
 
     @Test
+    void 내_나만_보기_포함은_요청자_본인의_PRIVATE_만_더한다() throws Exception {
+        // B 가 켜면 B 의 PRIVATE 50,000 이 더해지고, A 가 켜도 B 의 PRIVATE 는 들어가지 않는다 (D-42, 핵심 정책 4)
+        api.get(b, stats + "/monthly?month=2026-11&includeMyPrivate=true")
+                .andExpect(jsonPath("$.data.current.expense").value(66000))
+                .andExpect(jsonPath("$.data.previous.expense").value(8000));
+        api.get(a, stats + "/monthly?month=2026-11&includeMyPrivate=true")
+                .andExpect(jsonPath("$.data.current.expense").value(16000));
+        api.get(b, stats + "/categories?month=2026-11&type=EXPENSE&includeMyPrivate=true")
+                .andExpect(jsonPath("$.data.total").value(66000))
+                .andExpect(jsonPath("$.data.categories[0].name").value("미분류"))
+                .andExpect(jsonPath("$.data.categories[0].amount").value(56000));
+        api.get(a, stats + "/categories?month=2026-11&type=EXPENSE&includeMyPrivate=true")
+                .andExpect(jsonPath("$.data.total").value(16000));
+        api.get(b, stats + "/yearly?year=2026&includeMyPrivate=true")
+                .andExpect(jsonPath("$.data.months[10].expense").value(66000))
+                .andExpect(jsonPath("$.data.total.expense").value(74000));
+        api.get(a, stats + "/yearly?year=2026&includeMyPrivate=true")
+                .andExpect(jsonPath("$.data.total.expense").value(24000));
+        // 구성원별은 스위치와 무관하게 공유 거래만
+        api.get(b, stats + "/members?month=2026-11&includeMyPrivate=true")
+                .andExpect(jsonPath("$.data.members[?(@.userId == " + b.id() + ")].paid").value(contains(6000)));
+    }
+
+    @Test
+    void 거래_목록_조건의_합계는_보이는_거래만_센다() throws Exception {
+        String totals = "/api/v1/books/" + bookId + "/transactions/totals?from=2026-11-01&to=2026-11-30";
+        Long food = TestApi.longValue(api.get(a, "/api/v1/books/{id}/categories?type=EXPENSE", bookId).andReturn(), "$.data[0].id");
+        api.get(a, totals + "&type=EXPENSE")
+                .andExpect(jsonPath("$.data.count").value(2))
+                .andExpect(jsonPath("$.data.expense").value(16000))
+                .andExpect(jsonPath("$.data.income").value(0));
+        api.get(b, totals)                                   // B 는 자기 PRIVATE 50,000 도 목록에 보인다
+                .andExpect(jsonPath("$.data.count").value(4))
+                .andExpect(jsonPath("$.data.expense").value(66000))
+                .andExpect(jsonPath("$.data.income").value(3000));
+        api.get(b, totals + "&type=EXPENSE&visibility=BOOK")   // 통계와 같은 범위
+                .andExpect(jsonPath("$.data.expense").value(16000));
+        api.get(b, totals + "&categoryIds=" + food)
+                .andExpect(jsonPath("$.data.count").value(1))
+                .andExpect(jsonPath("$.data.expense").value(10000));
+        api.get(api.signup("Outsider"), totals).andExpect(status().isNotFound());
+    }
+
+    @Test
     void 개인_가계부_통계는_본인_거래_전체() throws Exception {
         api.get(a, "/api/v1/books/{id}/stats/monthly?month=2026-11", a.personalBookId())
                 .andExpect(jsonPath("$.data.current.income").value(2000000))

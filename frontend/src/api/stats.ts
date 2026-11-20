@@ -70,7 +70,7 @@ export interface Dashboard {
     net: number
     myPaid: number
     myBurden: number
-    /** 합계에서 빠진 내 ‘나만 보기’ 거래 (본인에게만 보이는 안내용, D-28) */
+    /** 위 합계에 들어가지 않은 내 ‘나만 보기’ 거래 (본인에게만. ‘내 나만 보기 포함’을 켜면 화면에서 더한다, D-42) */
     myPrivateIncome: number
     myPrivateExpense: number
   }[]
@@ -90,11 +90,14 @@ export interface Dashboard {
 const base = (bookId: number) => `/books/${bookId}/stats`
 
 export const statsApi = {
-  monthly: (bookId: number, month: string) => request<MonthlyStats>({ method: 'GET', url: `${base(bookId)}/monthly`, params: { month } }),
-  categories: (bookId: number, month: string, type: TransactionType) =>
-    request<CategoryStats>({ method: 'GET', url: `${base(bookId)}/categories`, params: { month, type } }),
+  /** includeMyPrivate = 내 나만 보기 거래 포함 (D-42, 공유 가계부에서만 차이가 난다) */
+  monthly: (bookId: number, month: string, includeMyPrivate = false) =>
+    request<MonthlyStats>({ method: 'GET', url: `${base(bookId)}/monthly`, params: { month, includeMyPrivate } }),
+  categories: (bookId: number, month: string, type: TransactionType, includeMyPrivate = false) =>
+    request<CategoryStats>({ method: 'GET', url: `${base(bookId)}/categories`, params: { month, type, includeMyPrivate } }),
   members: (bookId: number, month: string) =>
     request<{ month: string; members: MemberStat[] }>({ method: 'GET', url: `${base(bookId)}/members`, params: { month } }),
-  yearly: (bookId: number, year: number) => request<YearlyStats>({ method: 'GET', url: `${base(bookId)}/yearly`, params: { year } }),
+  yearly: (bookId: number, year: number, includeMyPrivate = false) =>
+    request<YearlyStats>({ method: 'GET', url: `${base(bookId)}/yearly`, params: { year, includeMyPrivate } }),
   dashboard: (month: string) => request<Dashboard>({ method: 'GET', url: '/dashboard', params: { month } }),
 }
