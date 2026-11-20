@@ -4,23 +4,41 @@ import type { PageResponse } from './types'
 
 // ---------------------------------------------------------------- 예산
 
+/** 최상위 카테고리 예산의 세부 항목별 사용액 (상위로만 기록한 금액은 name = "세부 미지정", categoryId = 상위) */
+export interface BudgetSpentPart {
+  categoryId: number
+  name: string
+  spent: number
+  count: number
+}
+
 export interface BudgetItem {
   budgetId: number
   categoryId: number | null
+  /** 세부 항목 예산이면 상위 카테고리 */
+  parentId: number | null
   categoryName: string | null
   color: string | null
+  /** 구성원별 예산 (공유 가계부, 부담액 기준, D-41) */
+  memberId: number | null
+  memberName: string | null
   amount: number
   spent: number
   remaining: number
   /** 예산 0원이면 null */
   usageRate: number | null
   exceeded: boolean
+  breakdown: BudgetSpentPart[]
 }
 
 export interface BudgetData {
   month: string
+  /** 적용 중인 예산을 정한 달 (없으면 null). month 와 다르면 이전 달 예산을 이어받는 중 */
+  sourceMonth: string | null
+  inherited: boolean
   total: BudgetItem | null
   categories: BudgetItem[]
+  members: BudgetItem[]
   totalSpent: number
 }
 
@@ -28,6 +46,7 @@ export interface SaveBudgetBody {
   month: string
   total: number | null
   categories: { categoryId: number; amount: number }[]
+  members: { userId: number; amount: number }[]
 }
 
 export const budgetsApi = {
@@ -35,6 +54,9 @@ export const budgetsApi = {
   save: (bookId: number, body: SaveBudgetBody) => request<BudgetData>({ method: 'PUT', url: `/books/${bookId}/budgets`, data: body }),
   copy: (bookId: number, from: string, to: string) =>
     request<BudgetData>({ method: 'POST', url: `/books/${bookId}/budgets/copy`, params: { from, to } }),
+  /** 이 달에 직접 정한 예산을 지우고 이전 예산을 다시 이어받는다 */
+  reset: (bookId: number, month: string) =>
+    request<BudgetData>({ method: 'DELETE', url: `/books/${bookId}/budgets`, params: { month } }),
 }
 
 // ---------------------------------------------------------------- 정산

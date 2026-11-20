@@ -21,6 +21,8 @@ export const queryKeys = {
     detail: (bookId: number, id: number) => ['tx', bookId, 'detail', id] as const,
     calendar: (bookId: number, month: string) => ['tx', bookId, 'calendar', month] as const,
   },
+  /** 한 달 예산 (거래 변경 시 ['budgets', bookId] 로 무효화) */
+  budget: (bookId: number, month: string) => ['budgets', bookId, month] as const,
   /** 내 가져오기 기록 (거래 무효화와 별도) */
   imports: (bookId: number) => ['imports', bookId] as const,
   invitations: {

@@ -22,6 +22,7 @@ import { SegmentedControl } from '@/components/ui/SegmentedControl'
 import { EmptyState, ErrorState, LoadingState } from '@/components/ui/StateViews'
 import { TextField } from '@/components/ui/TextField'
 import { useScopedBook } from '@/features/books/hooks'
+import { BudgetHint } from '@/features/transactions/BudgetHint'
 import { useCategories, useInvalidateTransactions, useMembers, usePaymentMethods } from '@/features/transactions/hooks'
 import { categoryTree } from '@/lib/categoryTree'
 import { cn } from '@/lib/cn'
@@ -183,6 +184,8 @@ function TransactionForm({
     amount: form.shareType === 'AMOUNT' ? (parseWon(raw) ?? 0) : undefined,
   }))
   const preview = showShares && amount ? previewShares(amount, form.shareType, form.payerId, shareRows) : null
+  // 남은 예산 안내용 내 부담액 (공유 지출만, 나눌 수 없는 상태면 null)
+  const myShare = !showShares ? null : preview?.ok ? (preview.amounts.get(myId) ?? 0) : null
 
   const save = useMutation({
     mutationFn: ({ body }: { body: SaveTransactionBody; again: boolean }) =>
@@ -325,6 +328,19 @@ function TransactionForm({
               </div>
             )}
           </fieldset>
+
+          <BudgetHint
+            book={book}
+            categories={categories}
+            type={form.type}
+            visibility={shared ? form.visibility : 'BOOK'}
+            date={form.date}
+            categoryId={form.categoryId}
+            amount={amount}
+            myShare={myShare}
+            myId={myId}
+            existing={existing}
+          />
 
           <label className="block text-sm">
             <span className="mb-1.5 block font-medium">결제 수단</span>

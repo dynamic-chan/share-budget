@@ -108,6 +108,7 @@ erDiagram
         bigint book_id FK
         date budget_month
         bigint category_id FK "NULL=total"
+        bigint member_id FK "V8, 구성원별"
         numeric amount
     }
     settlements {
@@ -265,6 +266,23 @@ erDiagram
     }
 ```
 세부 항목은 가계부별 사용자 정의로만 만든다(`ck_categories_parent_custom`). 이름 중복은 같은 상위 안에서만 금지 — UK(book_id, type, COALESCE(parent_id,0), name).
+
+## 2-3. 상세 예산 (V8, D-41)
+
+```mermaid
+erDiagram
+    users |o--o{ budgets : "member_id (구성원별, 부담액 기준)"
+    books ||--o{ budget_months : "직접 정한 달"
+    users ||--o{ budget_months : "set_by"
+
+    budget_months {
+        bigint book_id PK "FK"
+        date budget_month PK "월 1일"
+        bigint set_by FK
+        timestamptz set_at
+    }
+```
+예산 행은 직접 정한 달에만 둔다. `budget_months` 가 없는 달은 그 이전 가장 최근에 정한 달의 예산을 쓴다. 구성원별 예산은 카테고리와 함께 쓰지 않는다(`ck_budgets_target`).
 
 ## 3. 핵심 흐름
 
