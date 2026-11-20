@@ -26,8 +26,13 @@ public final class StatisticsDtos {
                                   BigDecimal incomeRate, BigDecimal expenseRate) {
     }
 
-    /** ratio: 해당 유형 합계 대비 백분율(소수 1자리) */
-    public record CategoryStat(Long categoryId, String name, String color, BigDecimal amount, BigDecimal ratio, long count) {
+    /**
+     * 최상위 카테고리별 합계 — 세부 항목(D-40) 금액을 포함한다. ratio: 해당 유형 합계 대비 백분율(소수 1자리).
+     * children: 세부 항목별 내역 (세부 항목 기록이 있을 때만, ratio 는 이 카테고리 금액 대비). 세부 항목 없이
+     * 상위 카테고리로만 기록한 금액은 categoryId = 상위 id, name = "세부 미지정" 으로 들어간다.
+     */
+    public record CategoryStat(Long categoryId, String name, String color, BigDecimal amount, BigDecimal ratio, long count,
+                               List<CategoryStat> children) {
     }
 
     public record CategoryResponse(YearMonth month, TransactionType type, BigDecimal total, List<CategoryStat> categories) {

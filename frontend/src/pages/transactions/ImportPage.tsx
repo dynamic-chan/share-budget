@@ -28,6 +28,7 @@ import { cn } from '@/lib/cn'
 import { formatDay } from '@/lib/date'
 import { formatDate } from '@/lib/format'
 import { queryKeys } from '@/lib/queryKeys'
+import { categoryOptions } from '@/lib/categoryTree'
 
 const ACCEPT = '.xlsx,.xls,.csv,.txt,.htm,.html'
 const SELECTABLE: ImportRowStatus[] = ['READY', 'DUPLICATE', 'CANCELLED']
@@ -579,7 +580,7 @@ function PreviewRowItem({
   onPick: (change: Partial<Pick>) => void
 }) {
   const badge = STATUS_BADGE[row.status]
-  const options = categories.filter((c) => c.type === row.type)
+  const options = categoryOptions(categories, row.type, pick?.categoryId)
   const dimmed = !pick?.selected
   const checkboxId = `import-row-${row.rowNumber}`
 
@@ -618,7 +619,7 @@ function PreviewRowItem({
             >
               <option value="">미분류</option>
               {options.map((c) => (
-                <option key={c.id} value={c.id}>{c.name}</option>
+                <option key={c.id} value={c.id}>{c.label}</option>
               ))}
             </select>
             {shared && (

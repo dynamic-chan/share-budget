@@ -63,6 +63,7 @@ export const router = createBrowserRouter([
                   { path: 'settlements', lazy: page(() => import('@/pages/settlements/SettlementsPage'), (m) => m.SettlementsPage) },
                   { path: 'settlements/:settlementId', lazy: page(() => import('@/pages/settlements/SettlementDetailPage'), (m) => m.SettlementDetailPage) },
                   { path: 'members', lazy: page(() => import('@/pages/books/MembersPage'), (m) => m.MembersPage) },
+                  { path: 'categories', lazy: page(() => import('@/pages/books/CategoriesPage'), (m) => m.CategoriesPage) },
                 ],
               },
               { path: 'settings', lazy: page(() => import('@/pages/SettingsPage'), (m) => m.SettingsPage) },

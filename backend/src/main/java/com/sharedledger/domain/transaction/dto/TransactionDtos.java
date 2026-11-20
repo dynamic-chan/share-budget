@@ -61,9 +61,11 @@ public final class TransactionDtos {
 
     // ------------------------------------------------------------------ 응답
 
-    public record CategoryRef(Long id, String name, String icon, String color) {
+    /** 세부 항목(D-40)이면 parentId·parentName 이 있고 color 는 상위 색을 따른다 */
+    public record CategoryRef(Long id, String name, String icon, String color, Long parentId, String parentName) {
         static CategoryRef of(Category c) {
-            return c == null ? null : new CategoryRef(c.getId(), c.getName(), c.getIcon(), c.getColor());
+            return c == null ? null : new CategoryRef(c.getId(), c.getName(), c.getIcon(), c.displayColor(),
+                    c.isChild() ? c.getParent().getId() : null, c.isChild() ? c.getParent().getName() : null);
         }
     }
 

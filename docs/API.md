@@ -158,15 +158,18 @@
 ### 4.7 카테고리·결제 수단 (F10)
 | 상태 | 메서드 | 경로 | 권한 | 설명 |
 |---|---|---|---|---|
-| ✅ | GET | /books/{bookId}/categories?type= | 👥 | 공통 + 가계부 카테고리 (`system` 플래그) |
-| ✅ | POST / PATCH / DELETE | /books/{bookId}/categories[/{id}] | 🛡 | 사용자 정의 카테고리 관리 (시스템 항목은 404, 이름 중복 409 DUPLICATE_NAME) |
+| ✅ | GET | /books/{bookId}/categories?type= | 👥 | 공통 + 가계부 카테고리 `{id, type, name, icon, color, sortOrder, system, parentId, hidden}`. 숨긴 기본 카테고리도 내려 준다(`hidden=true`, 세부 항목은 상위 기준) — 고르기 목록에서 빼는 건 화면 몫 (D-40) |
+| ✅ | GET | /books/{bookId}/categories/usage | 👥 | 카테고리별 거래 수 `[{categoryId, count}]` — **요청자가 볼 수 있는 거래만** 센다(남의 나만 보기 비노출). "안 쓴 기본 카테고리 정리" 후보 계산용 (D-40) |
+| ✅ | POST / PATCH / DELETE | /books/{bookId}/categories[/{id}] | 🛡 | 사용자 정의 카테고리 관리 (시스템 항목은 404, 이름 중복 409 DUPLICATE_NAME). POST 에 `parentId` 를 주면 세부 항목 — 상위는 이 가계부에서 쓸 수 있는 최상위·같은 유형만(아니면 400 INVALID_CATEGORY, 다른 가계부 카테고리는 404). 이름 중복은 같은 상위 안에서만. 세부 항목은 색·아이콘 없이 상위를 따른다. 최상위를 지우면 세부 항목도 함께 삭제 |
+| ✅ | POST | /books/{bookId}/categories/hidden | 🛡 | 기본 카테고리 숨기기 `{categoryIds[] ≤100}` (이미 숨긴 건 그대로). 사용자 정의 카테고리는 400 INVALID_CATEGORY (D-40) |
+| ✅ | DELETE | /books/{bookId}/categories/hidden/{categoryId} | 🛡 | 숨긴 기본 카테고리 다시 보이기 |
 | ✅ | GET | /books/{bookId}/payment-methods | 👥 | 결제 수단 |
 | ✅ | POST / PATCH / DELETE | /books/{bookId}/payment-methods[/{id}] | 🛡 | 결제 수단 관리 |
 
 ### 4.8 거래 (F03, F04)
 | 상태 | 메서드 | 경로 | 권한 | 설명 |
 |---|---|---|---|---|
-| ✅ | GET | /books/{bookId}/transactions | 👥 | 목록(페이지). `from,to`(기본 이번 달, 최대 1년), `type,visibility,categoryIds,memberId(결제자),keyword,page,size(≤100)`. 정렬 날짜↓ |
+| ✅ | GET | /books/{bookId}/transactions | 👥 | 목록(페이지). `from,to`(기본 이번 달, 최대 1년), `type,visibility,categoryIds,memberId(결제자),keyword,page,size(≤100)`. 정렬 날짜↓. `categoryIds` 에 상위 카테고리를 주면 세부 항목 거래도 포함. 응답 `category` = `{id, name, icon, color, parentId, parentName}`(세부 항목 색은 상위 색) |
 | ✅ | POST | /books/{bookId}/transactions | 👥 | 등록 → 201 |
 | ✅ | GET | /books/{bookId}/transactions/{txId} | 👥 | 상세(PRIVATE는 작성자만, 그 외 404). `editable`, `locked`, `imported`(가져온 거래, V2.0), `version` 포함. 목록 항목에도 `imported` |
 | ✅ | PUT | /books/{bookId}/transactions/{txId} | 👥 | 수정(작성자 또는 BOOK 거래의 ADMIN, D-08 / 정산 잠금 409 D-05 / `version` 불일치 409). 공개 범위는 작성자만 변경 |
@@ -210,7 +213,7 @@
 ### 4.9 예산 (F05)
 | 상태 | 메서드 | 경로 | 권한 | 설명 |
 |---|---|---|---|---|
-| ✅ | GET | /books/{bookId}/budgets?month= | 👥 | 예산 + 사용액·사용률·잔여·초과 여부 (공유 = 공유 지출만) |
+| ✅ | GET | /books/{bookId}/budgets?month= | 👥 | 예산 + 사용액·사용률·잔여·초과 여부 (공유 = 공유 지출만). 최상위 카테고리 예산은 세부 항목 지출 포함, 세부 항목 예산은 그 항목만. 이름은 "상위 › 세부" |
 | ✅ | PUT | /books/{bookId}/budgets | 🛡(개인=본인) | 월 예산 일괄 저장 `{month, total, categories[]}` — 빠진 카테고리 예산은 삭제 |
 | ✅ | POST | /books/{bookId}/budgets/copy?from=&to= | 🛡 | 전월 예산 복사(Q-03), 대상 월에 예산 있으면 409 |
 | ✅ | DELETE | /books/{bookId}/budgets/{budgetId} | 🛡 | 삭제 |
@@ -219,7 +222,7 @@
 | 상태 | 메서드 | 경로 | 권한 | 설명 |
 |---|---|---|---|---|
 | ✅ | GET | /books/{bookId}/stats/monthly?month= | 👥 | 수입·지출·수지 + 전월 대비 증감액·증감률(전월 0 이면 null) |
-| ✅ | GET | /books/{bookId}/stats/categories?month=&type= | 👥 | 카테고리별 합계·비율·건수 (미분류 포함) |
+| ✅ | GET | /books/{bookId}/stats/categories?month=&type= | 👥 | 최상위 카테고리별 합계·비율·건수 (미분류 포함). 세부 항목 금액은 상위에 합산하고 `children[]` 로 세부 내역을 준다(비율은 상위 금액 대비, 상위로만 기록한 금액은 "세부 미지정") (D-40) |
 | ✅ | GET | /books/{bookId}/stats/members?month= | 👥 | 구성원별 결제액·부담액·차액(BOOK 거래만) |
 | ✅ | GET | /books/{bookId}/stats/yearly?year= | 👥 | 연간 월별 추이 |
 
@@ -268,9 +271,10 @@
 | 12 | 예산 | `/books/:bookId/budgets` | GET/PUT /budgets |
 | 13 | 정산 | `/books/:bookId/settlements`, `/:id` | /settlements/* |
 | 14 | 구성원 관리 | `/books/:bookId/members` | /members, /invitations |
+| + | 카테고리 관리 | `/books/:bookId/categories` — 지출/수입 탭, 추가(색)·세부 추가·수정·삭제, 기본 카테고리 숨기기·다시 보이기, "안 쓴 기본 카테고리 정리". 관리자(개인 가계부는 본인)만 변경, 구성원은 보기만 (D-40) | /categories, /categories/usage, /categories/hidden |
 | 15 | 설정 | `/settings` (로그인 수단: 연결·해제, 소셜 전용 계정은 비밀번호 만들기) | /users/me, /users/me/settings, /users/me/social-accounts |
 | + | 초대 수락 | `/invite/:code` | GET/POST /invitations/{code} |
 
 내비게이션
-- **모바일**: 하단 탭 — 홈 · 달력 · ＋(거래 등록, 중앙 강조) · 통계 · 더보기(거래 내역/명세서 가져오기/예산/정산/구성원/설정). 상단에 가계부 스위처
+- **모바일**: 하단 탭 — 홈 · 달력 · ＋(거래 등록, 중앙 강조) · 통계 · 더보기(거래 내역/명세서 가져오기/예산/정산/구성원/카테고리/설정). 상단에 가계부 스위처
 - **PC(≥1024px)**: 좌측 사이드바 — 가계부 스위처(개인/공유 그룹 구분) → 메뉴 → 하단 사용자·설정

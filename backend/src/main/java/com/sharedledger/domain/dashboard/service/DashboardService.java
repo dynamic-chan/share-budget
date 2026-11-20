@@ -113,7 +113,7 @@ public class DashboardService {
         return transactionRepository.findAll(visible, page).stream()
                 .map(t -> new RecentTransaction(t.getId(), t.getBook().getId(), t.getBook().getName(), t.getType(),
                         t.getVisibility(), t.getTitle(), t.getAmount(), t.getTransactionDate(),
-                        t.getCategory() == null ? null : t.getCategory().getName()))
+                        t.getCategory() == null ? null : t.getCategory().label()))
                 .toList();
     }
 

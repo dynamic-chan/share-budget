@@ -16,6 +16,7 @@ import { cn } from '@/lib/cn'
 import { addMonths, formatMonth, isValidMonth, thisMonth } from '@/lib/date'
 import { formatAmount } from '@/lib/format'
 import { parseWon } from '@/lib/shares'
+import { categoryTree } from '@/lib/categoryTree'
 
 /** 예산 관리 (/books/:bookId/budgets) — 공유 가계부는 공유 지출 기준 (D-03), 설정은 관리자 */
 export function BudgetsPage() {
@@ -155,7 +156,10 @@ function BudgetEditor({ book, month, data, onDone }: { book: Book; month: string
     save.mutate()
   }
   const won = (v: string) => { const n = parseWon(v); return n == null ? '' : n.toLocaleString('ko-KR') }
-  const expenseCategories = categories.data?.filter((c) => c.type === 'EXPENSE') ?? []
+  // 숨긴 기본 카테고리는 이미 예산을 잡아 둔 경우에만 보여 준다 (D-40)
+  const expenseCategories = categoryTree(categories.data ?? [], 'EXPENSE')
+    .flatMap((n) => [n, ...n.children].map((c) => ({ ...c, label: c.parentId ? `${n.name} › ${c.name}` : c.name })))
+    .filter((c) => !c.hidden || values.has(c.id))
 
   return (
     <form onSubmit={onSubmit}>
@@ -168,7 +172,7 @@ function BudgetEditor({ book, month, data, onDone }: { book: Book; month: string
           {expenseCategories.map((c) => (
             <MoneyInput
               key={c.id}
-              label={c.name}
+              label={c.label}
               value={values.get(c.id) ?? ''}
               onChange={(v) => setValues((prev) => {
                 const next = new Map(prev)

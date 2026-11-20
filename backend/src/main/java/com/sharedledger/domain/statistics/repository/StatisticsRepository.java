@@ -35,7 +35,16 @@ public class StatisticsRepository {
     public record BookTypeSum(Long bookId, TransactionType type, BigDecimal total) {
     }
 
-    public record CategorySum(Long categoryId, String name, String color, BigDecimal total, Long count) {
+    /**
+     * 카테고리(세부 항목 단위)별 합계. 세부 항목(D-40)이면 parent* 가 채워진다.
+     * 최상위 기준 합계가 필요하면 {@link #topId()} 로 묶는다.
+     */
+    public record CategorySum(Long categoryId, String name, String color, Long parentId, String parentName,
+                              String parentColor, BigDecimal total, Long count) {
+        /** 통계·예산의 묶음 기준 (미분류는 null) */
+        public Long topId() {
+            return parentId != null ? parentId : categoryId;
+        }
     }
 
     public record UserSum(Long userId, String nickname, BigDecimal total) {
@@ -82,14 +91,14 @@ public class StatisticsRepository {
                 .getResultList();
     }
 
-    /** 카테고리별 합계 (미분류는 categoryId null) */
+    /** 카테고리(세부 항목 단위)별 합계 (미분류는 categoryId null) */
     public List<CategorySum> sumByCategory(Long bookId, Long userId, TransactionType type, LocalDate from, LocalDate to) {
         return em.createQuery("""
                         select new com.sharedledger.domain.statistics.repository.StatisticsRepository$CategorySum(
-                            c.id, c.name, c.color, sum(t.amount), count(t))
-                        from Transaction t left join t.category c
+                            c.id, c.name, c.color, p.id, p.name, p.color, sum(t.amount), count(t))
+                        from Transaction t left join t.category c left join c.parent p
                         where t.book.id = :bookId and t.type = :type and t.transactionDate between :from and :to and\s""" + SCOPE + """
-                        group by c.id, c.name, c.color
+                        group by c.id, c.name, c.color, p.id, p.name, p.color
                         order by sum(t.amount) desc
                         """, CategorySum.class)
                 .setParameter("bookId", bookId).setParameter("userId", userId).setParameter("type", type)

@@ -27,15 +27,16 @@ export function useNavItems() {
   const budgets: NavItem = { key: 'budgets', label: '예산', icon: 'wallet', to: bookPath('budgets') }
   const settlements: NavItem = { key: 'settlements', label: '정산', icon: 'swap', to: bookPath('settlements') }
   const members: NavItem = { key: 'members', label: '구성원', icon: 'users', to: bookPath('members') }
+  const categories: NavItem = { key: 'categories', label: '카테고리', icon: 'tag', to: bookPath('categories') }
   const settings: NavItem = { key: 'settings', label: '설정', icon: 'settings', to: '/settings' }
   const more: NavItem = { key: 'more', label: '더보기', icon: 'more', to: '/more' }
 
   return {
     /** PC 사이드바 (설정·로그아웃은 하단 UserMenu) */
-    sidebar: [home, calendar, transactions, stats, budgets, settlements, members],
+    sidebar: [home, calendar, transactions, stats, budgets, settlements, members, categories],
     /** 모바일 하단 탭 (가운데 = 거래 등록) */
     bottom: { left: [home, calendar], center: newTransaction, right: [stats, more] },
     /** 모바일 더보기 화면 */
-    more: [transactions, importStatement, budgets, settlements, members, settings],
+    more: [transactions, importStatement, budgets, settlements, members, categories, settings],
   }
 }

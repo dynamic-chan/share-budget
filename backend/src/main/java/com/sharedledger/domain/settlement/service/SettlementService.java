@@ -160,7 +160,7 @@ public class SettlementService {
 
     private static SettlementTransaction.Snapshot snapshot(Transaction t) {
         return new SettlementTransaction.Snapshot(t.getId(), t.getTitle(), t.getAmount(), t.getTransactionDate(),
-                t.getPayer().getId(), t.getCategory() == null ? null : t.getCategory().getName(), t.getShareType(),
+                t.getPayer().getId(), t.getCategory() == null ? null : snapshotLabel(t.getCategory()), t.getShareType(),
                 t.getShares().stream()
                         .map(s -> new SettlementTransaction.ShareSnapshot(s.getUser().getId(), s.getShareRatio(), s.getShareAmount()))
                         .toList());
@@ -237,4 +237,10 @@ public class SettlementService {
         }
     }
 
+
+    /** 정산 스냅샷의 카테고리 이름 (세부 항목은 "상위 › 세부", 컬럼 길이 30자) */
+    private static String snapshotLabel(com.sharedledger.domain.category.entity.Category category) {
+        String label = category.label();
+        return label.length() <= 30 ? label : label.substring(0, 30);
+    }
 }

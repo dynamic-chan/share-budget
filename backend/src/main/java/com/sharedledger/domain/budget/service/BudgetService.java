@@ -141,15 +141,21 @@ public class BudgetService {
         List<CategorySum> spentByCategory = statisticsRepository.sumByCategory(bookId, userId, TransactionType.EXPENSE,
                 month.atDay(1), month.atEndOfMonth());
         BigDecimal totalSpent = spentByCategory.stream().map(CategorySum::total).reduce(BigDecimal.ZERO, BigDecimal::add);
-        Map<Long, BigDecimal> spent = spentByCategory.stream().filter(s -> s.categoryId() != null)
+        // 최상위 카테고리 예산은 세부 항목 지출까지, 세부 항목 예산은 그 항목 지출만 (D-40)
+        Map<Long, BigDecimal> leafSpent = spentByCategory.stream().filter(s -> s.categoryId() != null)
                 .collect(Collectors.toMap(CategorySum::categoryId, CategorySum::total));
+        Map<Long, BigDecimal> topSpent = spentByCategory.stream().filter(s -> s.topId() != null)
+                .collect(Collectors.toMap(CategorySum::topId, CategorySum::total, BigDecimal::add));
 
         BudgetItem total = budgets.stream().filter(Budget::isTotalBudget).findFirst()
                 .map(b -> item(b, null, null, null, totalSpent)).orElse(null);
         List<BudgetItem> categories = budgets.stream().filter(b -> !b.isTotalBudget())
-                .sorted((x, y) -> Integer.compare(x.getCategory().getSortOrder(), y.getCategory().getSortOrder()))
-                .map(b -> item(b, b.getCategory().getId(), b.getCategory().getName(), b.getCategory().getColor(),
-                        spent.getOrDefault(b.getCategory().getId(), BigDecimal.ZERO)))
+                .sorted(java.util.Comparator.<Budget>comparingInt(b -> b.getCategory().top().getSortOrder())
+                        .thenComparing(b -> b.getCategory().top().getId())
+                        .thenComparing(b -> b.getCategory().isChild())
+                        .thenComparingInt(b -> b.getCategory().getSortOrder()))
+                .map(b -> item(b, b.getCategory().getId(), b.getCategory().label(), b.getCategory().displayColor(),
+                        (b.getCategory().isChild() ? leafSpent : topSpent).getOrDefault(b.getCategory().getId(), BigDecimal.ZERO)))
                 .toList();
         return new BudgetResponse(month, total, categories, totalSpent);
     }

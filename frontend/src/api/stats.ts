@@ -25,6 +25,8 @@ export interface CategoryStat {
   amount: number
   ratio: number
   count: number
+  /** 세부 항목별 내역 (D-40). ratio 는 상위 금액 대비. 상위로만 기록한 금액은 '세부 미지정' */
+  children?: CategoryStat[]
 }
 
 export interface CategoryStats {

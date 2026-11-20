@@ -3,12 +3,12 @@ import type { TransactionListItem } from '@/api/transactions'
 import { Amount } from '@/components/ui/Amount'
 import { Badge } from '@/components/ui/Badge'
 import { Icon } from '@/components/ui/Icon'
-import { categoryColor } from '@/lib/categoryColor'
+import { categoryLabel, categoryTone } from '@/lib/categoryColor'
 
 /** 거래 목록 한 줄. 공유 가계부에서는 결제자를 함께 보여준다. */
 export function TransactionRow({ bookId, item, shared }: { bookId: number; item: TransactionListItem; shared: boolean }) {
-  const color = item.category ? categoryColor(item.category.name, item.category.color) : 'var(--color-ink-subtle)'
-  const meta = [item.category?.name ?? '미분류', shared ? `${item.payerNickname} 결제` : null, item.paymentMethodName]
+  const color = categoryTone(item.category)
+  const meta = [categoryLabel(item.category), shared ? `${item.payerNickname} 결제` : null, item.paymentMethodName]
     .filter(Boolean)
     .join(' · ')
 
@@ -22,7 +22,7 @@ export function TransactionRow({ bookId, item, shared }: { bookId: number; item:
         className="grid size-10 shrink-0 place-items-center rounded-full text-sm font-bold text-white"
         style={{ backgroundColor: color }}
       >
-        {(item.category?.name ?? item.title).slice(0, 1)}
+        {(item.category?.parentName ?? item.category?.name ?? item.title).slice(0, 1)}
       </span>
       <span className="min-w-0 flex-1">
         <span className="flex items-center gap-1.5">

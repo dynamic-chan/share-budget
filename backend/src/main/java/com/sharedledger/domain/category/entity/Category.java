@@ -19,7 +19,10 @@ import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 
-/** 카테고리. book 이 null 이면 시스템 공통 카테고리 (D-17). */
+/**
+ * 카테고리. book 이 null 이면 시스템 공통 카테고리 (D-17).
+ * parent 가 있으면 세부 항목(2단계, D-40) — 세부 항목은 가계부별 사용자 정의로만 만든다.
+ */
 @Getter
 @Entity
 @Table(name = "categories")
@@ -33,6 +36,11 @@ public class Category extends SoftDeletableEntity {
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "book_id")
     private Book book;
+
+    /** 상위 카테고리 (세부 항목일 때만). 최상위만 상위가 될 수 있다 */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "parent_id")
+    private Category parent;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
@@ -59,6 +67,32 @@ public class Category extends SoftDeletableEntity {
         category.color = color;
         category.sortOrder = sortOrder;
         return category;
+    }
+
+    /** 세부 항목 — 상위의 유형을 따른다 */
+    public static Category child(Book book, Category parent, String name, int sortOrder) {
+        Category category = custom(book, parent.getType(), name, null, null, sortOrder);
+        category.parent = parent;
+        return category;
+    }
+
+    public boolean isChild() {
+        return parent != null;
+    }
+
+    /** 통계·예산 집계 기준이 되는 최상위 카테고리 */
+    public Category top() {
+        return parent == null ? this : parent;
+    }
+
+    /** 표시 이름. 세부 항목은 "상위 › 세부" */
+    public String label() {
+        return parent == null ? name : parent.getName() + " › " + name;
+    }
+
+    /** 표시 색. 세부 항목은 상위 색을 따른다 (null 이면 화면에서 이름으로 정함) */
+    public String displayColor() {
+        return parent == null ? color : parent.getColor();
     }
 
     public boolean isSystem() {

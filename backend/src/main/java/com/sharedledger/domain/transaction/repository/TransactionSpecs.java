@@ -6,9 +6,14 @@ import java.util.Locale;
 
 import org.springframework.data.jpa.domain.Specification;
 
+import com.sharedledger.domain.category.entity.Category;
+
 import com.sharedledger.domain.transaction.entity.Transaction;
 import com.sharedledger.domain.transaction.entity.TransactionType;
 import com.sharedledger.domain.transaction.entity.Visibility;
+
+import jakarta.persistence.criteria.Root;
+import jakarta.persistence.criteria.Subquery;
 
 /**
  * 거래 목록 동적 조건. 값은 모두 Criteria 파라미터로 바인딩되므로 SQL Injection 이 불가능하다.
@@ -42,9 +47,15 @@ public final class TransactionSpecs {
         return visibility == null ? null : (root, query, cb) -> cb.equal(root.get("visibility"), visibility);
     }
 
+    /** 카테고리 필터. 최상위 카테고리를 고르면 그 세부 항목(D-40) 거래도 함께 나온다 */
     public static Specification<Transaction> categoryIn(Collection<Long> categoryIds) {
-        return categoryIds == null || categoryIds.isEmpty() ? null
-                : (root, query, cb) -> root.get("category").get("id").in(categoryIds);
+        if (categoryIds == null || categoryIds.isEmpty()) return null;
+        return (root, query, cb) -> {
+            Subquery<Long> children = query.subquery(Long.class);
+            Root<Category> c = children.from(Category.class);
+            children.select(c.get("id")).where(c.get("parent").get("id").in(categoryIds));
+            return cb.or(root.get("category").get("id").in(categoryIds), root.get("category").get("id").in(children));
+        };
     }
 
     /** 구성원 필터 = 결제자 기준 */

@@ -43,6 +43,7 @@ export function useInvalidateTransactions(bookId: number) {
   return () =>
     Promise.all([
       queryClient.invalidateQueries({ queryKey: queryKeys.tx.all(bookId) }),
+      queryClient.invalidateQueries({ queryKey: queryKeys.books.categoryUsage(bookId) }),
       queryClient.invalidateQueries({ queryKey: ['stats', bookId] }),
       queryClient.invalidateQueries({ queryKey: ['dashboard'] }),
       queryClient.invalidateQueries({ queryKey: ['budgets', bookId] }),

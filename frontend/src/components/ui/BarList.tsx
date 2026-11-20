@@ -7,6 +7,8 @@ export interface BarItem {
   /** 오른쪽 보조 표기 (예: "62.5%") */
   note?: string
   color?: string | null
+  /** 펼쳐 볼 세부 내역 (막대 기준은 이 항목 값) */
+  children?: BarItem[]
 }
 
 /**
@@ -34,6 +36,17 @@ export function BarList({ items, max, emptyText = '데이터가 없어요' }: { 
               style={{ width: `${Math.max((item.value / top) * 100, item.value > 0 ? 2 : 0)}%`, backgroundColor: item.color ?? 'var(--color-accent-strong)' }}
             />
           </div>
+          {item.children && item.children.length > 0 && (
+            <details className="group mt-2">
+              <summary className="inline-flex h-8 cursor-pointer list-none items-center gap-1 rounded-lg px-1 text-xs font-medium text-ink-muted hover:text-ink [&::-webkit-details-marker]:hidden">
+                <span className="transition-transform group-open:rotate-90" aria-hidden="true">›</span>
+                세부 항목 {item.children.length}개
+              </summary>
+              <div className="mt-2 ml-3 border-l border-line pl-3">
+                <BarList items={item.children} max={item.value} />
+              </div>
+            </details>
+          )}
         </li>
       ))}
     </ul>

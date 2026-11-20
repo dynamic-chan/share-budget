@@ -71,6 +71,26 @@ public interface TransactionRepository extends JpaRepository<Transaction, Long>,
     @Query("update Transaction t set t.settlementId = null where t.settlementId = :settlementId")
     int unlockBySettlement(@Param("settlementId") Long settlementId);
 
+    // ------------------------------------------------------------------ 카테고리 관리 (D-40)
+
+    interface CategoryUsageRow {
+        Long getCategoryId();
+
+        Long getCount();
+    }
+
+    /**
+     * 카테고리별 거래 수 (기간 무관). 요청자가 볼 수 있는 거래만 센다 —
+     * 남의 PRIVATE 거래로 "쓰는 중"이 드러나지 않게 한다.
+     */
+    @Query("""
+            select t.category.id as categoryId, count(t) as count from Transaction t
+            where t.book.id = :bookId and t.deletedAt is null and t.category is not null
+              and (t.visibility = com.sharedledger.domain.transaction.entity.Visibility.BOOK or t.author.id = :userId)
+            group by t.category.id
+            """)
+    List<CategoryUsageRow> countVisibleByCategory(@Param("bookId") Long bookId, @Param("userId") Long userId);
+
     // ------------------------------------------------------------------ 가져오기 (D-35, D-36)
 
     /** 중복 판단용: 기간 안에서 요청자가 볼 수 있는 거래의 비교 값만 (남의 PRIVATE 거래는 제외) */
