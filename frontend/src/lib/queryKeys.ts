@@ -11,6 +11,8 @@ export const queryKeys = {
     members: (bookId: number) => ['books', bookId, 'members'] as const,
     invitations: (bookId: number) => ['books', bookId, 'invitations'] as const,
     categories: (bookId: number) => ['books', bookId, 'categories'] as const,
+    /** 카테고리별 거래 수 (내가 볼 수 있는 거래만) — 거래 변경 시 tx 와 별도로 무효화 */
+    categoryUsage: (bookId: number) => ['books', bookId, 'categories', 'usage'] as const,
     paymentMethods: (bookId: number) => ['books', bookId, 'payment-methods'] as const,
   },
   tx: {

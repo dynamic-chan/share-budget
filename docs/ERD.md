@@ -93,6 +93,7 @@ erDiagram
     categories {
         bigint id PK
         bigint book_id FK "NULL=system"
+        bigint parent_id FK "세부 항목의 상위 (V7)"
         varchar type
         varchar name
     }
@@ -246,6 +247,24 @@ erDiagram
     }
 ```
 `transactions.import_fingerprint` — UK(book_id, author_id, import_fingerprint) WHERE deleted_at IS NULL.
+
+## 2-2. 카테고리 관리 (V7, D-40)
+
+```mermaid
+erDiagram
+    categories |o--o{ categories : "parent_id (세부 항목, 2단계)"
+    books ||--o{ book_hidden_categories : "hides"
+    categories ||--o{ book_hidden_categories : "system only"
+    users ||--o{ book_hidden_categories : "hidden_by"
+
+    book_hidden_categories {
+        bigint book_id PK "FK"
+        bigint category_id PK "FK, 기본 카테고리만"
+        bigint hidden_by FK
+        timestamptz created_at
+    }
+```
+세부 항목은 가계부별 사용자 정의로만 만든다(`ck_categories_parent_custom`). 이름 중복은 같은 상위 안에서만 금지 — UK(book_id, type, COALESCE(parent_id,0), name).
 
 ## 3. 핵심 흐름
 

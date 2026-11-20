@@ -3,7 +3,7 @@
 --
 -- ⚠ 이 파일은 읽기용 스냅샷이다. 실제 DB 적용은 Flyway 가 migration/V*.sql 을 순서대로 실행한다 (D-21).
 --    마이그레이션을 추가하면 이 파일도 함께 갱신한다.
--- 포함 마이그레이션: V1__init_schema.sql, V3__refresh_token_revoke_reason.sql, V4__password_reset_and_terms.sql, V5__social_login.sql, V6__transaction_imports.sql (V2 는 data.sql)
+-- 포함 마이그레이션: V1__init_schema.sql, V3__refresh_token_revoke_reason.sql, V4__password_reset_and_terms.sql, V5__social_login.sql, V6__transaction_imports.sql, V7__category_management.sql (V2 는 data.sql)
 -- 수동으로 적용할 때(Flyway 미사용): CREATE SCHEMA IF NOT EXISTS ledger; SET search_path TO ledger; 후 실행
 -- =============================================================================
 
@@ -131,17 +131,24 @@ CREATE TABLE categories (
     created_at      TIMESTAMPTZ  NOT NULL DEFAULT now(),
     updated_at      TIMESTAMPTZ  NOT NULL DEFAULT now(),
     deleted_at      TIMESTAMPTZ,
+    parent_id       BIGINT,
     CONSTRAINT pk_categories PRIMARY KEY (id),
     CONSTRAINT fk_categories_book FOREIGN KEY (book_id) REFERENCES books (id),
     CONSTRAINT ck_categories_type CHECK (type IN ('INCOME', 'EXPENSE')),
-    CONSTRAINT ck_categories_color CHECK (color IS NULL OR color ~ '^#[0-9A-Fa-f]{6}$')
+    CONSTRAINT ck_categories_color CHECK (color IS NULL OR color ~ '^#[0-9A-Fa-f]{6}$'),
+    CONSTRAINT fk_categories_parent FOREIGN KEY (parent_id) REFERENCES categories (id),
+    CONSTRAINT ck_categories_parent_custom CHECK (parent_id IS NULL OR book_id IS NOT NULL),
+    CONSTRAINT ck_categories_parent_self CHECK (parent_id IS NULL OR parent_id <> id)
 );
 CREATE UNIQUE INDEX uk_categories_system_name ON categories (type, name)
     WHERE book_id IS NULL AND deleted_at IS NULL;
-CREATE UNIQUE INDEX uk_categories_book_name ON categories (book_id, type, name)
+-- 이름 중복은 같은 상위 안에서만 막는다 (V7)
+CREATE UNIQUE INDEX uk_categories_book_name ON categories (book_id, type, COALESCE(parent_id, 0), name)
     WHERE book_id IS NOT NULL AND deleted_at IS NULL;
 CREATE INDEX ix_categories_book ON categories (book_id);
+CREATE INDEX ix_categories_parent ON categories (parent_id);
 COMMENT ON TABLE categories IS '거래 카테고리. 시스템 공통 + 가계부별 사용자 정의';
+COMMENT ON COLUMN categories.parent_id IS '세부 항목의 상위 카테고리(NULL = 최상위). 세부 항목은 가계부별로만 만든다 (D-40)';
 
 -- -----------------------------------------------------------------------------
 -- 6. payment_methods — 결제 수단 (book_id NULL = 시스템 기본, D-16)
@@ -672,3 +679,19 @@ CREATE TABLE merchant_category_rules (
 );
 COMMENT ON TABLE merchant_category_rules IS '가맹점→카테고리 추천 규칙 (사용자·가계부별)';
 COMMENT ON COLUMN merchant_category_rules.merchant_key IS '정규화한 가맹점 이름(공백 제거·소문자)';
+
+-- -----------------------------------------------------------------------------
+-- book_hidden_categories — 가계부에서 숨긴 기본(시스템) 카테고리 (V7, D-40)
+--  - 고르기 목록에서만 빠진다. 이미 기록한 거래·예산·통계는 그대로
+-- -----------------------------------------------------------------------------
+CREATE TABLE book_hidden_categories (
+    book_id      BIGINT       NOT NULL,
+    category_id  BIGINT       NOT NULL,
+    hidden_by    BIGINT       NOT NULL,
+    created_at   TIMESTAMPTZ  NOT NULL DEFAULT now(),
+    CONSTRAINT pk_book_hidden_categories PRIMARY KEY (book_id, category_id),
+    CONSTRAINT fk_book_hidden_categories_book FOREIGN KEY (book_id) REFERENCES books (id),
+    CONSTRAINT fk_book_hidden_categories_category FOREIGN KEY (category_id) REFERENCES categories (id),
+    CONSTRAINT fk_book_hidden_categories_user FOREIGN KEY (hidden_by) REFERENCES users (id)
+);
+COMMENT ON TABLE book_hidden_categories IS '가계부별로 숨긴 기본 카테고리 (D-40). 고르기 목록에서만 빠지고 기록·통계는 그대로';

@@ -16,6 +16,7 @@ import { useCalendar, useCategories, useMembers } from '@/features/transactions/
 import { TransactionRow } from '@/features/transactions/TransactionRow'
 import { formatDay, isValidMonth, monthRange, thisMonth } from '@/lib/date'
 import { queryKeys } from '@/lib/queryKeys'
+import { categoryOptions } from '@/lib/categoryTree'
 
 type TypeFilter = 'ALL' | TransactionType
 const TYPE_OPTIONS = [
@@ -189,7 +190,8 @@ function Filters({
   }
 
   const selectClass = 'h-11 rounded-xl bg-surface px-3 text-base ring-1 ring-line sm:text-sm'
-  const visibleCategories = categories.data?.filter((c) => type === 'ALL' || c.type === type) ?? []
+  // 숨긴 기본 카테고리는 빼되 지금 거른 값은 남긴다. 상위를 고르면 세부 항목 거래도 함께 나온다
+  const visibleCategories = categoryOptions(categories.data ?? [], type === 'ALL' ? undefined : type, categoryId)
 
   return (
     <div className="space-y-3">
@@ -223,7 +225,7 @@ function Filters({
         >
           <option value="">모든 카테고리</option>
           {visibleCategories.map((c) => (
-            <option key={c.id} value={c.id}>{c.name}</option>
+            <option key={c.id} value={c.id}>{c.label}</option>
           ))}
         </select>
         {shared && (

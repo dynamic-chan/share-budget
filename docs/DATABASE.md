@@ -4,6 +4,7 @@
 - 스키마: **`ledger`** (Supabase Data API 노출 방지, D-22)
 - 마이그레이션: Flyway (`database/migration/V{n}__{desc}.sql`) — D-21
 - **구현 상태** — `V1__init_schema.sql`(19개 테이블), `V2__seed_data.sql`(초기 데이터), `V3__refresh_token_revoke_reason.sql`(STEP 3). Supabase 적용 완료(2026-11-09, v3)
+- 이후 추가: V4(비밀번호 재설정·약관), V5(간편 로그인), V6(거래내역 가져오기), **V7(카테고리 세부 항목·가계부별 숨기기, D-40 — 24개 테이블)**
 - ERD: [ERD.md](ERD.md)
 
 ## 1. 공통 설계 원칙
@@ -51,6 +52,7 @@
 | 21 | **user_social_accounts** | **추가(V5)** | ✅ | 간편 로그인 연결 — 제공자 + 회원번호 (D-37) |
 | 22 | **import_batches** | **추가(V6)** | ✅ | 가져온 묶음 — 되돌리기 단위 (D-35) |
 | 23 | **merchant_category_rules** | **추가(V6)** | ✅ | 가맹점 → 카테고리 추천 (사용자·가계부별) |
+| 24 | **book_hidden_categories** | **추가(V7)** | ✅ | 가계부별로 숨긴 기본 카테고리 (D-40) |
 
 **추가 테이블 근거**
 - `settlement_members`: 원본 F07 "구성원별 결제/부담 금액 집계"를 정산 시점 값으로 보존해야 이후 거래 변경과 무관하게 정산 결과를 재현할 수 있다.
@@ -118,10 +120,15 @@
 | icon | VARCHAR(30) | Y | | 아이콘 키 |
 | color | VARCHAR(7) | Y | | |
 | sort_order | INT | N | 0 | |
+| parent_id | BIGINT | Y | | FK categories (V7, D-40). 세부 항목의 상위 카테고리, NULL = 최상위 |
 | created_at / updated_at / deleted_at | TIMESTAMPTZ | | | |
 
 - `uk_categories_system_name` : UNIQUE(type, name) WHERE book_id IS NULL AND deleted_at IS NULL
-- `uk_categories_book_name` : UNIQUE(book_id, type, name) WHERE book_id IS NOT NULL AND deleted_at IS NULL
+- `uk_categories_book_name` : UNIQUE(book_id, type, COALESCE(parent_id, 0), name) WHERE book_id IS NOT NULL AND deleted_at IS NULL — 같은 상위 안에서만 이름 중복 금지 (V7)
+- `ck_categories_parent_custom` : 세부 항목은 가계부별로만 (`parent_id IS NULL OR book_id IS NOT NULL`), `ck_categories_parent_self` : 자기 자신을 상위로 둘 수 없음
+- 세부 항목은 **2단계까지**(상위의 상위 없음), 상위와 수입/지출이 같아야 한다 — 서비스에서 검증. 상위는 시스템 공통 또는 같은 가계부의 최상위 카테고리
+- 세부 항목은 상위의 색을 따른다(자체 색·아이콘 없음). 통계·예산은 세부 항목을 상위로 묶어 합산한다
+- 최상위 사용자 정의 카테고리를 지우면 그 세부 항목도 함께 소프트 삭제
 - 삭제된 카테고리를 참조하는 과거 거래는 그대로 유지(소프트 삭제이므로 FK 유효)
 
 ### 3.5 payment_methods
@@ -381,6 +388,18 @@ user_id(PK·FK), default_book_id(FK books NULL), week_start_day INT DEFAULT 0 (0
 
 `uk_merchant_rules_user_book_key` UNIQUE(user_id, book_id, merchant_key). 가져오기 등록 때 고른 카테고리로 갱신하고 미리보기에서 추천한다.
 소비 이력이 드러나는 정보라 본인에게만 쓰고 탈퇴 시 서비스에서 지운다.
+
+### 3.24 book_hidden_categories (V7, D-40)
+| 컬럼 | 타입 | 설명 |
+|---|---|---|
+| book_id | BIGINT | PK, FK books |
+| category_id | BIGINT | PK, FK categories — 기본(시스템) 카테고리만 |
+| hidden_by | BIGINT | FK users — 숨긴 관리자 |
+| created_at | TIMESTAMPTZ | |
+
+가계부에서 쓰지 않는 기본 카테고리를 **거래 등록·가져오기·필터의 고르기 목록에서만** 뺀다. 이미 그 카테고리로 기록한 거래·예산·통계는 그대로이고,
+서버도 숨긴 카테고리로의 기록을 막지 않는다(과거 거래 수정이 깨지지 않도록). 숨긴 최상위 카테고리의 세부 항목도 함께 숨김으로 표시한다.
+"안 쓴 기본 카테고리 정리"의 사용 건수는 요청자가 볼 수 있는 거래만 센다(남의 나만 보기 거래 비노출).
 
 ## 4. 원본 추가 설계 요구사항 대응표
 

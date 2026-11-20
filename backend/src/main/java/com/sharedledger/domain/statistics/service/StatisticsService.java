@@ -25,6 +25,7 @@ import com.sharedledger.domain.statistics.dto.StatisticsDtos.Totals;
 import com.sharedledger.domain.statistics.dto.StatisticsDtos.YearlyResponse;
 import com.sharedledger.domain.statistics.repository.StatisticsRepository;
 import com.sharedledger.domain.statistics.repository.StatisticsRepository.BookTypeSum;
+import com.sharedledger.domain.statistics.repository.StatisticsRepository.CategorySum;
 import com.sharedledger.domain.statistics.repository.StatisticsRepository.UserSum;
 import com.sharedledger.domain.transaction.entity.TransactionType;
 import com.sharedledger.global.util.AppTime;
@@ -59,12 +60,31 @@ public class StatisticsService {
         YearMonth target = month == null ? AppTime.thisMonth(clock) : month;
         TransactionType t = type == null ? TransactionType.EXPENSE : type;
         var sums = statisticsRepository.sumByCategory(bookId, userId, t, target.atDay(1), target.atEndOfMonth());
-        BigDecimal total = sums.stream().map(StatisticsRepository.CategorySum::total).reduce(BigDecimal.ZERO, BigDecimal::add);
-        List<CategoryStat> stats = sums.stream()
-                .map(s -> new CategoryStat(s.categoryId(), s.name() == null ? "미분류" : s.name(), s.color(), s.total(),
-                        share(s.total(), total), s.count()))
-                .toList();
-        return new CategoryResponse(target, t, total, stats);
+        BigDecimal total = sums.stream().map(CategorySum::total).reduce(BigDecimal.ZERO, BigDecimal::add);
+        return new CategoryResponse(target, t, total, rollUp(sums, total));
+    }
+
+    /** 세부 항목 합계를 최상위 카테고리로 묶는다 (금액 큰 순). 미분류(null)는 하나로 */
+    static List<CategoryStat> rollUp(List<CategorySum> sums, BigDecimal total) {
+        Map<Long, List<CategorySum>> byTop = new LinkedHashMap<>();
+        for (CategorySum s : sums) byTop.computeIfAbsent(s.topId(), k -> new ArrayList<>()).add(s);
+        List<CategoryStat> result = new ArrayList<>();
+        byTop.forEach((topId, parts) -> {
+            BigDecimal amount = parts.stream().map(CategorySum::total).reduce(BigDecimal.ZERO, BigDecimal::add);
+            long count = parts.stream().mapToLong(CategorySum::count).sum();
+            CategorySum first = parts.get(0);
+            String name = topId == null ? "미분류" : first.parentId() != null ? first.parentName() : first.name();
+            String color = first.parentId() != null ? first.parentColor() : first.color();
+            List<CategoryStat> children = parts.stream().noneMatch(p -> p.parentId() != null) ? List.of()
+                    : parts.stream()
+                            .sorted(Comparator.comparing(CategorySum::total).reversed())
+                            .map(p -> new CategoryStat(p.categoryId(), p.parentId() == null ? "세부 미지정" : p.name(), color,
+                                    p.total(), share(p.total(), amount), p.count(), List.of()))
+                            .toList();
+            result.add(new CategoryStat(topId, name, color, amount, share(amount, total), count, children));
+        });
+        result.sort(Comparator.comparing(CategoryStat::amount).reversed());
+        return result;
     }
 
     /** 구성원별 결제액·부담액 (공유 가계부 BOOK 지출 기준). 현재 활동 여부와 관계없이 그 달 기록이 있는 사람 모두 */

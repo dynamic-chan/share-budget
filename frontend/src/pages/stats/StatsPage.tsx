@@ -97,7 +97,17 @@ function CategoryCard({ bookId, month }: { bookId: number; month: string }) {
       {q.isError && <ErrorState message={toApiError(q.error).message} onRetry={() => void q.refetch()} />}
       {q.data && (
         <BarList
-          items={q.data.categories.map((c) => ({ key: c.categoryId ?? c.name, label: `${c.name} · ${c.count}건`, value: c.amount, note: `${c.ratio}%`, color: c.categoryId ? categoryColor(c.name, c.color) : 'var(--color-ink-subtle)' }))}
+          items={q.data.categories.map((c) => {
+            const color = c.categoryId ? categoryColor(c.name, c.color) : 'var(--color-ink-subtle)'
+            return {
+              key: c.categoryId ?? c.name,
+              label: `${c.name} · ${c.count}건`,
+              value: c.amount,
+              note: `${c.ratio}%`,
+              color,
+              children: c.children?.map((s) => ({ key: `${s.categoryId}-${s.name}`, label: `${s.name} · ${s.count}건`, value: s.amount, note: `${s.ratio}%`, color })),
+            }
+          })}
           emptyText={type === 'EXPENSE' ? '이번 달 지출이 없어요' : '이번 달 수입이 없어요'}
         />
       )}

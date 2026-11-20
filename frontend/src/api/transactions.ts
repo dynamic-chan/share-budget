@@ -10,13 +10,25 @@ export interface CategoryRef {
   id: number
   name: string
   icon: string | null
+  /** 세부 항목이면 상위 색 */
   color: string | null
+  /** 세부 항목(D-40)이면 상위 카테고리 */
+  parentId?: number | null
+  parentName?: string | null
 }
 
-export interface Category extends CategoryRef {
+export interface Category {
+  id: number
+  name: string
+  icon: string | null
+  color: string | null
   type: TransactionType
   sortOrder: number
   system: boolean
+  /** 세부 항목이면 상위 카테고리 id */
+  parentId: number | null
+  /** 이 가계부에서 숨긴 기본 카테고리(또는 그 세부 항목) — 고르기 목록에서만 뺀다 */
+  hidden: boolean
 }
 
 export interface PaymentMethod {

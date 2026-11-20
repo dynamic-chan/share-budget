@@ -16,6 +16,7 @@ import { useInvalidateTransactions } from '@/features/transactions/hooks'
 import { formatDay } from '@/lib/date'
 import { formatAmount, formatDate } from '@/lib/format'
 import { queryKeys } from '@/lib/queryKeys'
+import { categoryLabel } from '@/lib/categoryColor'
 
 const SHARE_TYPE_LABEL = { EQUAL: '1/N', RATIO: '비율', AMOUNT: '금액 지정' } as const
 
@@ -79,7 +80,7 @@ export function TransactionDetailPage() {
 
           <dl className="mt-6 divide-y divide-line text-sm">
             <Row label="날짜">{formatDay(t.transactionDate)}</Row>
-            <Row label="카테고리">{t.category?.name ?? '미분류'}</Row>
+            <Row label="카테고리">{categoryLabel(t.category)}</Row>
             <Row label="결제 수단">{t.paymentMethod?.name ?? '—'}</Row>
             {shared && <Row label={t.type === 'INCOME' ? '받은 사람' : '결제한 사람'}>{t.payer.nickname}</Row>}
             {shared && <Row label="작성자">{t.author.nickname}</Row>}

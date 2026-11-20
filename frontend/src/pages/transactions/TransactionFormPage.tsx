@@ -23,6 +23,7 @@ import { EmptyState, ErrorState, LoadingState } from '@/components/ui/StateViews
 import { TextField } from '@/components/ui/TextField'
 import { useScopedBook } from '@/features/books/hooks'
 import { useCategories, useInvalidateTransactions, useMembers, usePaymentMethods } from '@/features/transactions/hooks'
+import { categoryTree } from '@/lib/categoryTree'
 import { cn } from '@/lib/cn'
 import { formatDay, isValidDate, todayISO } from '@/lib/date'
 import { formatAmount } from '@/lib/format'
@@ -253,7 +254,9 @@ function TransactionForm({
     save.mutate({ body, again })
   }
 
-  const typeCategories = categories.filter((c) => c.type === form.type)
+  // 숨긴 기본 카테고리는 빼되, 지금 고른 값(수정 중인 거래의 기존 카테고리)은 남긴다 (D-40)
+  const tree = categoryTree(categories, form.type, { pickable: true, keepId: form.categoryId })
+  const selectedTop = tree.find((n) => n.id === form.categoryId || n.children.some((c) => c.id === form.categoryId))
   const cancelHref = existing ? `/books/${book.id}/transactions/${existing.id}` : `/books/${book.id}/transactions`
 
   return (
@@ -279,21 +282,48 @@ function TransactionForm({
           <fieldset>
             <legend className="mb-2 text-sm font-medium">카테고리</legend>
             <div className="flex flex-wrap gap-2">
-              {typeCategories.map((c) => (
-                <button
-                  key={c.id}
-                  type="button"
-                  aria-pressed={form.categoryId === c.id}
-                  onClick={() => set('categoryId', form.categoryId === c.id ? null : c.id)}
-                  className={cn(
-                    'h-10 rounded-full px-3.5 text-sm font-medium ring-1 transition-colors',
-                    form.categoryId === c.id ? 'bg-accent text-on-accent ring-accent' : 'bg-surface text-ink ring-line hover:bg-canvas',
-                  )}
-                >
-                  {c.name}
-                </button>
-              ))}
+              {tree.map((c) => {
+                const active = selectedTop?.id === c.id
+                return (
+                  <button
+                    key={c.id}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => set('categoryId', active ? null : c.id)}
+                    className={cn(
+                      'h-10 rounded-full px-3.5 text-sm font-medium ring-1 transition-colors',
+                      active ? 'bg-accent text-on-accent ring-accent' : 'bg-surface text-ink ring-line hover:bg-canvas',
+                    )}
+                  >
+                    {c.name}
+                  </button>
+                )
+              })}
             </div>
+            {selectedTop && selectedTop.children.length > 0 && (
+              <div className="mt-3 rounded-xl bg-canvas p-3">
+                <p className="mb-2 text-xs text-ink-muted">{selectedTop.name} 세부 항목 (선택)</p>
+                <div className="flex flex-wrap gap-2">
+                  {selectedTop.children.map((c) => {
+                    const active = form.categoryId === c.id
+                    return (
+                      <button
+                        key={c.id}
+                        type="button"
+                        aria-pressed={active}
+                        onClick={() => set('categoryId', active ? selectedTop.id : c.id)}
+                        className={cn(
+                          'h-9 rounded-full px-3 text-sm ring-1 transition-colors',
+                          active ? 'bg-accent-soft font-medium text-accent-strong ring-accent' : 'bg-surface text-ink ring-line hover:bg-canvas',
+                        )}
+                      >
+                        {c.name}
+                      </button>
+                    )
+                  })}
+                </div>
+              </div>
+            )}
           </fieldset>
 
           <label className="block text-sm">
