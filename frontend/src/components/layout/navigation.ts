@@ -33,7 +33,7 @@ export function useNavItems() {
 
   return {
     /** PC 사이드바 (설정·로그아웃은 하단 UserMenu) */
-    sidebar: [home, calendar, transactions, stats, budgets, settlements, members, categories],
+    sidebar: [home, calendar, transactions, importStatement, stats, budgets, settlements, members, categories],
     /** 모바일 하단 탭 (가운데 = 거래 등록) */
     bottom: { left: [home, calendar], center: newTransaction, right: [stats, more] },
     /** 모바일 더보기 화면 */
