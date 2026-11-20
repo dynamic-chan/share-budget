@@ -33,6 +33,7 @@ import com.sharedledger.domain.statistics.repository.StatisticsRepository;
 import com.sharedledger.domain.statistics.repository.StatisticsRepository.BookTypeSum;
 import com.sharedledger.domain.transaction.dto.TransactionDtos.CalendarResponse;
 import com.sharedledger.domain.transaction.dto.TransactionDtos.DailySum;
+import com.sharedledger.domain.transaction.dto.TransactionDtos.ListTotals;
 import com.sharedledger.domain.transaction.dto.TransactionDtos.SaveRequest;
 import com.sharedledger.domain.transaction.dto.TransactionDtos.SearchCondition;
 import com.sharedledger.domain.transaction.dto.TransactionDtos.SummaryResponse;
@@ -44,6 +45,8 @@ import com.sharedledger.domain.transaction.entity.TransactionType;
 import com.sharedledger.domain.transaction.entity.Visibility;
 import com.sharedledger.domain.transaction.repository.TransactionRepository;
 import com.sharedledger.domain.transaction.repository.TransactionSpecs;
+import com.sharedledger.domain.transaction.repository.TransactionTotalsRepository;
+import com.sharedledger.domain.transaction.repository.TransactionTotalsRepository.TypeTotal;
 import com.sharedledger.domain.transaction.service.ShareCalculator.ShareInput;
 import com.sharedledger.domain.transaction.service.ShareCalculator.ShareResult;
 import com.sharedledger.domain.user.entity.User;
@@ -74,6 +77,7 @@ public class TransactionService {
     private static final long MAX_RANGE_DAYS = 366;
 
     private final TransactionRepository transactionRepository;
+    private final TransactionTotalsRepository transactionTotalsRepository;
     private final BookAccessService bookAccessService;
     private final BookMemberRepository bookMemberRepository;
     private final CategoryService categoryService;
@@ -192,6 +196,30 @@ public class TransactionService {
     @Transactional(readOnly = true)
     public PageResponse<TransactionListItem> list(Long bookId, Long userId, SearchCondition condition, int page, int size) {
         bookAccessService.requireMember(bookId, userId);
+        Specification<Transaction> spec = searchSpec(bookId, userId, condition);
+        PageRequest pageable = PageRequest.of(Math.max(page, 0), Math.clamp(size, 1, MAX_PAGE_SIZE),
+                Sort.by(Sort.Order.desc("transactionDate"), Sort.Order.desc("id")));
+
+        return PageResponse.from(transactionRepository.findAll(spec, pageable), t -> TransactionListItem.of(t, userId));
+    }
+
+    /** 목록과 같은 조건의 건수·수입·지출 합계 (보이는 거래만) */
+    @Transactional(readOnly = true)
+    public ListTotals listTotals(Long bookId, Long userId, SearchCondition condition) {
+        bookAccessService.requireMember(bookId, userId);
+        BigDecimal income = BigDecimal.ZERO;
+        BigDecimal expense = BigDecimal.ZERO;
+        long count = 0;
+        for (TypeTotal t : transactionTotalsRepository.totalsByType(searchSpec(bookId, userId, condition))) {
+            if (t.type() == TransactionType.INCOME) income = income.add(t.total());
+            else expense = expense.add(t.total());
+            count += t.count();
+        }
+        return new ListTotals(count, income, expense);
+    }
+
+    /** 목록 조건. visibleIn 은 항상 포함 (PRIVATE 비노출) */
+    private Specification<Transaction> searchSpec(Long bookId, Long userId, SearchCondition condition) {
         YearMonth thisMonth = AppTime.thisMonth(clock);
         LocalDate from = condition.from() == null ? thisMonth.atDay(1) : condition.from();
         LocalDate to = condition.to() == null ? thisMonth.atEndOfMonth() : condition.to();
@@ -208,10 +236,7 @@ public class TransactionService {
                         TransactionSpecs.keyword(condition.keyword()))
                 .filter(Objects::nonNull)
                 .toList());
-        PageRequest pageable = PageRequest.of(Math.max(page, 0), Math.clamp(size, 1, MAX_PAGE_SIZE),
-                Sort.by(Sort.Order.desc("transactionDate"), Sort.Order.desc("id")));
-
-        return PageResponse.from(transactionRepository.findAll(spec, pageable), t -> TransactionListItem.of(t, userId));
+        return spec;
     }
 
     @Transactional(readOnly = true)

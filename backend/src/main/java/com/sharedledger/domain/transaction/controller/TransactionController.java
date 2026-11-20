@@ -20,6 +20,7 @@ import org.springframework.web.bind.annotation.RestController;
 import com.sharedledger.domain.transaction.dto.TransactionDtos.CalendarResponse;
 import com.sharedledger.domain.transaction.dto.TransactionDtos.SaveRequest;
 import com.sharedledger.domain.transaction.dto.TransactionDtos.SearchCondition;
+import com.sharedledger.domain.transaction.dto.TransactionDtos.ListTotals;
 import com.sharedledger.domain.transaction.dto.TransactionDtos.SummaryResponse;
 import com.sharedledger.domain.transaction.dto.TransactionDtos.TransactionListItem;
 import com.sharedledger.domain.transaction.dto.TransactionDtos.TransactionResponse;
@@ -59,6 +60,21 @@ public class TransactionController {
             @RequestParam(defaultValue = "30") int size) {
         SearchCondition condition = new SearchCondition(from, to, type, visibility, categoryIds, memberId, keyword);
         return ApiResponse.ok(transactionService.list(bookId, me.id(), condition, page, size));
+    }
+
+    @Operation(summary = "거래 목록 조건의 건수·합계", description = "목록과 같은 조건(page·size 제외). 남의 PRIVATE 거래는 포함되지 않는다")
+    @GetMapping("/transactions/totals")
+    public ApiResponse<ListTotals> listTotals(
+            @CurrentUser AuthUser me, @PathVariable Long bookId,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
+            @RequestParam(required = false) TransactionType type,
+            @RequestParam(required = false) Visibility visibility,
+            @RequestParam(required = false) List<Long> categoryIds,
+            @RequestParam(required = false) Long memberId,
+            @RequestParam(required = false) String keyword) {
+        SearchCondition condition = new SearchCondition(from, to, type, visibility, categoryIds, memberId, keyword);
+        return ApiResponse.ok(transactionService.listTotals(bookId, me.id(), condition));
     }
 
     @Operation(summary = "거래 등록")

@@ -122,14 +122,28 @@ export interface CalendarData {
   income: number
   expense: number
   net: number
-  /** 위 합계에 들어간 내 ‘나만 보기’ 거래 (공유 가계부만, 통계·홈에는 빠짐) */
+  /** 위 합계에 들어간 내 ‘나만 보기’ 거래 (공유 가계부만, 통계·홈에는 기본으로 빠짐) */
   privateIncome: number
   privateExpense: number
 }
 
 const base = (bookId: number) => `/books/${bookId}`
 
+/** 목록 조건에 맞는 거래의 건수·합계 */
+export interface ListTotals {
+  count: number
+  income: number
+  expense: number
+}
+
 export const transactionsApi = {
+  totals: (bookId: number, filter: TransactionFilter) =>
+    request<ListTotals>({
+      method: 'GET',
+      url: `${base(bookId)}/transactions/totals`,
+      params: filter,
+      paramsSerializer: { indexes: null },
+    }),
   list: (bookId: number, filter: TransactionFilter, page: number, size = 30) =>
     request<PageResponse<TransactionListItem>>({
       method: 'GET',

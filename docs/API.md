@@ -176,6 +176,7 @@
 | ✅ | DELETE | /books/{bookId}/transactions/{txId} | 👥 | 삭제(소프트) |
 | ✅ | GET | /books/{bookId}/calendar?month=YYYY-MM | 👥 | 일자별 수입·지출 합계 + 월 합계 (요청자가 볼 수 있는 거래 기준). `privateIncome`·`privateExpense` = 그중 내 PRIVATE 거래 금액(공유 가계부만, 통계·대시보드에는 빠진다는 안내용, D-28) |
 | ✅ | GET | /books/{bookId}/summary?from=&to= | 👥 | 기간 수입·지출 합계 |
+| ✅ | GET | /books/{bookId}/transactions/totals | 👥 | 목록과 같은 조건(`page,size` 제외)의 `count`·`income`·`expense`. 요청자가 볼 수 있는 거래만(남의 PRIVATE 제외). 거래 목록에 필터를 걸었을 때 위 합계로 사용 (D-42) |
 
 거래 등록 요청 예시
 ```json
@@ -222,12 +223,12 @@
 ### 4.10 통계 (F06)
 | 상태 | 메서드 | 경로 | 권한 | 설명 |
 |---|---|---|---|---|
-| ✅ | GET | /books/{bookId}/stats/monthly?month= | 👥 | 수입·지출·수지 + 전월 대비 증감액·증감률(전월 0 이면 null) |
-| ✅ | GET | /books/{bookId}/stats/categories?month=&type= | 👥 | 최상위 카테고리별 합계·비율·건수 (미분류 포함). 세부 항목 금액은 상위에 합산하고 `children[]` 로 세부 내역을 준다(비율은 상위 금액 대비, 상위로만 기록한 금액은 "세부 미지정") (D-40) |
-| ✅ | GET | /books/{bookId}/stats/members?month= | 👥 | 구성원별 결제액·부담액·차액(BOOK 거래만) |
-| ✅ | GET | /books/{bookId}/stats/yearly?year= | 👥 | 연간 월별 추이 |
+| ✅ | GET | /books/{bookId}/stats/monthly?month=&includeMyPrivate= | 👥 | 수입·지출·수지 + 전월 대비 증감액·증감률(전월 0 이면 null) |
+| ✅ | GET | /books/{bookId}/stats/categories?month=&type=&includeMyPrivate= | 👥 | 최상위 카테고리별 합계·비율·건수 (미분류 포함). 세부 항목 금액은 상위에 합산하고 `children[]` 로 세부 내역을 준다(비율은 상위 금액 대비, 상위로만 기록한 금액은 "세부 미지정") (D-40) |
+| ✅ | GET | /books/{bookId}/stats/members?month= | 👥 | 구성원별 결제액·부담액·차액(BOOK 거래만, `includeMyPrivate` 없음) |
+| ✅ | GET | /books/{bookId}/stats/yearly?year=&includeMyPrivate= | 👥 | 연간 월별 추이 |
 
-통계 범위: 공유 가계부 통계는 BOOK 거래만 집계(D-03). 본인 PRIVATE 거래 포함 여부는 `includeMyPrivate=true` 옵션(본인에게만 의미 있음).
+통계 범위: 공유 가계부 통계는 BOOK 거래만 집계(D-03). `includeMyPrivate=true`(기본 false)면 월 요약·카테고리·연간에 **요청자 본인의** PRIVATE 거래를 더한다(D-42). 다른 구성원의 PRIVATE 는 어떤 경우에도 넣지 않는다. 구성원별·예산·정산은 옵션 없이 BOOK 만.
 
 ### 4.11 대시보드 (F12)
 | 상태 | 메서드 | 경로 | 권한 | 설명 |
@@ -260,15 +261,15 @@
 | + | 간편 로그인 버튼 | `/login`, `/signup` 아래 (키가 설정된 제공자만). 로그인 화면은 이 기기에서 마지막으로 쓴 방법(이메일·카카오·구글)에 "최근 사용" 표시(브라우저 저장소 `shared-ledger:last-login`), 마지막이 구글이면 "다른 구글 계정으로 로그인"(`account=choose`) | GET /auth/oauth/providers → 페이지 이동 /auth/oauth/{provider}/authorize |
 | + | 간편 로그인 결과 | `/oauth/result?status=…` (로그인 여부 무관) — 성공은 `next`, 처음이면 가입, 오류는 안내 | 없음 (세션은 앱 시작 시 Refresh 쿠키로 복구) |
 | + | 간편 가입 | `/oauth/signup?redirect=` (닉네임 + 약관 동의) | GET/POST /auth/oauth/signup |
-| 3 | 통합 대시보드 | `/` (로그인 상태) | GET /dashboard |
+| 3 | 통합 대시보드 | `/` (로그인 상태). 공유 가계부 영역의 "내 나만 보기 포함" 스위치를 켜면 카드 합계에 `myPrivateIncome`·`myPrivateExpense` 를 더해 보여 준다(내 결제·내 부담은 그대로, D-42) | GET /dashboard |
 | 4·5 | 개인/공유 가계부 홈 | `/books/:bookId` (월 달력 기본) | GET /books/{id}, /calendar, /summary |
 | 6 | 가계부 선택·전환 | 사이드바/상단 스위처, `/books` | GET /books, POST /books |
 | 7 | 월별 달력 | `/books/:bookId/calendar` | GET /calendar, /transactions?from=&to= |
-| 8 | 거래 목록 | `/books/:bookId/transactions` (가져온 거래 아이콘, 머리에 "가져오기" 버튼) | GET /transactions |
+| 8 | 거래 목록 | `/books/:bookId/transactions` (가져온 거래 아이콘, 머리에 "가져오기" 버튼). 필터를 걸면 위 합계를 "조건에 맞는 거래 N건·수입·지출"로 | GET /transactions, /transactions/totals |
 | + | 명세서 가져오기 | `/books/:bookId/import` — 파일 고르기 → (열 지정) → 미리보기(줄 선택·카테고리·공개 범위·결제수단) → 등록, 내가 가져온 기록·되돌리기 | /imports/preview, POST/GET/DELETE /imports |
 | 9 | 거래 등록·수정 | `/books/:bookId/transactions/new`, `/:txId/edit` — 지출이면 고른 카테고리·이번 달 전체·내 예산의 남은 금액과 이 거래 후 금액 안내(넘어도 저장 가능, 수정 중인 거래는 빼고 계산, 공유 가계부의 나만 보기 거래는 예산에 안 들어간다고 안내, D-41) | POST/PUT /transactions, GET /categories, /payment-methods, /members, /budgets |
 | 10 | 거래 상세 | `/books/:bookId/transactions/:txId` | GET /transactions/{id} |
-| 11 | 통계 | `/books/:bookId/stats` | GET /stats/* |
+| 11 | 통계 | `/books/:bookId/stats` — 카테고리(세부 항목)를 누르면 그 달·그 카테고리 거래 목록으로(공유 가계부는 스위치가 꺼져 있으면 함께 보기 거래만). 공유 가계부는 "내 나만 보기 포함" 스위치(이 기기에 기억, 홈 공유 카드와 같은 설정, D-42) | GET /stats/* |
 | 12 | 예산 | `/books/:bookId/budgets` — 이어받는 예산 안내, 월 전체·구성원별(공유)·카테고리 예산, 상위 예산 아래 세부 항목별 사용액(누르면 그 달 거래 목록), "이번 달부터 예산 없음"·"이 달 설정 지우기"(관리자) | GET/PUT/DELETE /budgets |
 | 13 | 정산 | `/books/:bookId/settlements`, `/:id` | /settlements/* |
 | 14 | 구성원 관리 | `/books/:bookId/members` | /members, /invitations |

@@ -23,7 +23,7 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
 
-@Tag(name = "Statistics", description = "통계 — 공유 가계부는 공유(BOOK) 거래만 집계 (D-03)")
+@Tag(name = "Statistics", description = "통계 — 공유 가계부는 공유(BOOK) 거래만 집계 (D-03). includeMyPrivate=true 면 요청자 본인의 나만 보기 거래 포함 (D-42)")
 @RestController
 @RequestMapping("/api/v1/books/{bookId}/stats")
 @RequiredArgsConstructor
@@ -34,19 +34,21 @@ public class StatisticsController {
     @Operation(summary = "월별 수입·지출 + 전월 대비 증감액·증감률")
     @GetMapping("/monthly")
     public ApiResponse<MonthlyResponse> monthly(@CurrentUser AuthUser me, @PathVariable Long bookId,
-                                                @RequestParam(required = false) @DateTimeFormat(pattern = "yyyy-MM") YearMonth month) {
-        return ApiResponse.ok(statisticsService.monthly(bookId, me.id(), month));
+                                                @RequestParam(required = false) @DateTimeFormat(pattern = "yyyy-MM") YearMonth month,
+                                                @RequestParam(defaultValue = "false") boolean includeMyPrivate) {
+        return ApiResponse.ok(statisticsService.monthly(bookId, me.id(), month, includeMyPrivate));
     }
 
     @Operation(summary = "카테고리별 합계·비율", description = "type 기본 EXPENSE")
     @GetMapping("/categories")
     public ApiResponse<CategoryResponse> categories(@CurrentUser AuthUser me, @PathVariable Long bookId,
                                                     @RequestParam(required = false) @DateTimeFormat(pattern = "yyyy-MM") YearMonth month,
-                                                    @RequestParam(required = false) TransactionType type) {
-        return ApiResponse.ok(statisticsService.categories(bookId, me.id(), month, type));
+                                                    @RequestParam(required = false) TransactionType type,
+                                                    @RequestParam(defaultValue = "false") boolean includeMyPrivate) {
+        return ApiResponse.ok(statisticsService.categories(bookId, me.id(), month, type, includeMyPrivate));
     }
 
-    @Operation(summary = "구성원별 결제액·부담액")
+    @Operation(summary = "구성원별 결제액·부담액", description = "항상 공유(BOOK) 거래만 (includeMyPrivate 없음)")
     @GetMapping("/members")
     public ApiResponse<MemberResponse> members(@CurrentUser AuthUser me, @PathVariable Long bookId,
                                                @RequestParam(required = false) @DateTimeFormat(pattern = "yyyy-MM") YearMonth month) {
@@ -56,7 +58,8 @@ public class StatisticsController {
     @Operation(summary = "연간 월별 추이")
     @GetMapping("/yearly")
     public ApiResponse<YearlyResponse> yearly(@CurrentUser AuthUser me, @PathVariable Long bookId,
-                                              @RequestParam(required = false) Integer year) {
-        return ApiResponse.ok(statisticsService.yearly(bookId, me.id(), year));
+                                              @RequestParam(required = false) Integer year,
+                                              @RequestParam(defaultValue = "false") boolean includeMyPrivate) {
+        return ApiResponse.ok(statisticsService.yearly(bookId, me.id(), year, includeMyPrivate));
     }
 }

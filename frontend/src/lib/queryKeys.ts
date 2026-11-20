@@ -18,6 +18,7 @@ export const queryKeys = {
   tx: {
     all: (bookId: number) => ['tx', bookId] as const,
     list: (bookId: number, filter: object) => ['tx', bookId, 'list', filter] as const,
+    totals: (bookId: number, filter: object) => ['tx', bookId, 'totals', filter] as const,
     detail: (bookId: number, id: number) => ['tx', bookId, 'detail', id] as const,
     calendar: (bookId: number, month: string) => ['tx', bookId, 'calendar', month] as const,
   },

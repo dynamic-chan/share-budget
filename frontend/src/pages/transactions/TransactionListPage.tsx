@@ -1,4 +1,4 @@
-import { useInfiniteQuery } from '@tanstack/react-query'
+import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import { useMemo, useState, type FormEvent } from 'react'
 import { useSearchParams } from 'react-router'
 import { toApiError } from '@/api/client'
@@ -62,10 +62,16 @@ export function TransactionListPage() {
     getNextPageParam: (last) => (last.hasNext ? last.page + 1 : undefined),
   })
   const calendar = useCalendar(book.id, month)
+  const filtered = type !== 'ALL' || !!keyword || !!categoryId || !!memberId || !!visibility
+  // 필터를 걸면 위 합계를 조건에 맞는 거래 기준으로 (통계에서 카테고리를 눌러 들어온 경우 등)
+  const totals = useQuery({
+    queryKey: queryKeys.tx.totals(book.id, filter),
+    queryFn: () => transactionsApi.totals(book.id, filter),
+    enabled: filtered,
+  })
   const items = list.data?.pages.flatMap((p) => p.content) ?? []
   const groups = groupByDate(items)
   const dayTotals = new Map(calendar.data?.days.map((d) => [d.date, d]) ?? [])
-  const filtered = type !== 'ALL' || !!keyword || !!categoryId || !!memberId || !!visibility
 
   return (
     <>
@@ -85,10 +91,17 @@ export function TransactionListPage() {
 
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <MonthNavigator month={month} onChange={(m) => update({ month: m })} />
-        {calendar.data && (
+        {!filtered && calendar.data && (
           <div className="flex gap-4 text-sm">
             <span>수입 <Amount value={calendar.data.income} type="INCOME" /></span>
             <span>지출 <Amount value={calendar.data.expense} type="EXPENSE" /></span>
+          </div>
+        )}
+        {filtered && totals.data && (
+          <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1 text-sm" aria-live="polite">
+            <span className="text-ink-muted">조건에 맞는 거래 {totals.data.count}건</span>
+            {(type !== 'EXPENSE' || totals.data.income > 0) && <span>수입 <Amount value={totals.data.income} type="INCOME" /></span>}
+            {(type !== 'INCOME' || totals.data.expense > 0) && <span>지출 <Amount value={totals.data.expense} type="EXPENSE" /></span>}
           </div>
         )}
       </div>

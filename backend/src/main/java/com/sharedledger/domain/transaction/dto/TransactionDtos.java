@@ -137,4 +137,8 @@ public final class TransactionDtos {
 
     public record SummaryResponse(LocalDate from, LocalDate to, BigDecimal income, BigDecimal expense, BigDecimal net) {
     }
+
+    /** 목록 조건에 맞는 거래의 건수·합계 (통계에서 카테고리를 눌러 들어온 목록 등) */
+    public record ListTotals(long count, BigDecimal income, BigDecimal expense) {
+    }
 }

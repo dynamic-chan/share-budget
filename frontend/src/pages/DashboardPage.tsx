@@ -10,12 +10,14 @@ import { ButtonLink } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
 import { MonthNavigator } from '@/components/ui/MonthNavigator'
 import { EmptyState, ErrorState, LoadingState } from '@/components/ui/StateViews'
+import { Switch } from '@/components/ui/Switch'
 import { InstallBanner } from '@/features/pwa/InstallBanner'
 import { PrivateSumNote } from '@/features/transactions/PrivateSumNote'
 import { cn } from '@/lib/cn'
 import { isValidMonth, thisMonth, formatDay } from '@/lib/date'
 import { useAuthStore } from '@/stores/authStore'
 import { useBookStore } from '@/stores/bookStore'
+import { usePrefsStore } from '@/stores/prefsStore'
 
 /**
  * 통합 대시보드 (F12)
@@ -44,6 +46,8 @@ export function DashboardPage() {
 
 function DashboardBody({ data, month }: { data: Dashboard; month: string }) {
   const setCurrentBookId = useBookStore((s) => s.setCurrentBookId)
+  const includeMyPrivate = usePrefsStore((s) => s.includeMyPrivate)
+  const setIncludeMyPrivate = usePrefsStore((s) => s.setIncludeMyPrivate)
   const p = data.personal
 
   return (
@@ -85,8 +89,20 @@ function DashboardBody({ data, month }: { data: Dashboard; month: string }) {
             action={<ButtonLink to="/books?create=1" variant="secondary">공유 가계부 만들기</ButtonLink>}
           />
         ) : (
+          <>
+          <Switch
+            checked={includeMyPrivate}
+            onChange={setIncludeMyPrivate}
+            label="내 나만 보기 포함"
+            description="합계에 내 나만 보기 거래도 더해요. 다른 구성원의 나만 보기는 들어가지 않아요"
+            className="mb-3 rounded-xl bg-canvas px-4 py-2.5"
+          />
           <ul className="space-y-3">
-            {data.sharedBooks.map((b) => (
+            {data.sharedBooks.map((b) => {
+              // 스위치를 켜면 본인에게만 내려온 내 나만 보기 금액을 더한다 (D-42). 내 결제·부담은 정산 기준이라 그대로
+              const income = b.income + (includeMyPrivate ? b.myPrivateIncome : 0)
+              const expense = b.expense + (includeMyPrivate ? b.myPrivateExpense : 0)
+              return (
               <li key={b.bookId}>
                 <Link
                   to={`/books/${b.bookId}/transactions?month=${month}`}
@@ -98,16 +114,18 @@ function DashboardBody({ data, month }: { data: Dashboard; month: string }) {
                     <span className="truncate font-semibold">{b.name}</span>
                     <span className="text-xs text-ink-subtle">{b.memberCount}명</span>
                   </div>
-                  <TotalsRow income={b.income} expense={b.expense} net={b.net} compact />
+                  <TotalsRow income={income} expense={expense} net={income - expense} compact />
                   <p className="mt-3 flex flex-wrap gap-x-4 gap-y-1 border-t border-line pt-3 text-xs text-ink-muted">
                     <span>내가 결제 <strong className="font-semibold text-ink tabular-nums">{b.myPaid.toLocaleString('ko-KR')}원</strong></span>
                     <span>내 부담 <strong className="font-semibold text-ink tabular-nums">{b.myBurden.toLocaleString('ko-KR')}원</strong></span>
                   </p>
-                  <PrivateSumNote income={b.myPrivateIncome} expense={b.myPrivateExpense} mode="excluded" className="mt-2" />
+                  <PrivateSumNote income={b.myPrivateIncome} expense={b.myPrivateExpense} mode={includeMyPrivate ? 'included' : 'excluded'} className="mt-2" />
                 </Link>
               </li>
-            ))}
+              )
+            })}
           </ul>
+          </>
         )}
       </section>
 

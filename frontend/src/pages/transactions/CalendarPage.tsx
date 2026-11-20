@@ -19,10 +19,12 @@ import { daysInMonth, firstWeekday, formatDay, isValidDate, isValidMonth, thisMo
 import { fitFontVar } from '@/lib/fitText'
 import { formatNumber } from '@/lib/format'
 import { queryKeys } from '@/lib/queryKeys'
+import { usePrefsStore } from '@/stores/prefsStore'
 
 /** 월별 달력 (/books/:bookId/calendar?month=YYYY-MM&date=YYYY-MM-DD) */
 export function CalendarPage() {
   const book = useScopedBook()
+  const includeMyPrivate = usePrefsStore((s) => s.includeMyPrivate)
   const [params, setParams] = useSearchParams()
   const month = isValidMonth(params.get('month')) ? params.get('month')! : thisMonth()
   const today = todayISO()
@@ -55,7 +57,13 @@ export function CalendarPage() {
         </div>
       )}
       {calendar.data && (
-        <PrivateSumNote income={calendar.data.privateIncome} expense={calendar.data.privateExpense} mode="included" className="-mt-2 mb-4 px-1" />
+        <PrivateSumNote
+          income={calendar.data.privateIncome}
+          expense={calendar.data.privateExpense}
+          mode="included"
+          hint={includeMyPrivate ? undefined : '홈·통계에는 공개 거래만 집계돼요 (‘내 나만 보기 포함’으로 바꿀 수 있어요)'}
+          className="-mt-2 mb-4 px-1"
+        />
       )}
 
       {/* 휴대폰에서는 칸을 최대한 넓혀 금액 글자를 키운다 (Card 기본 여백 대신 직접 지정) */}
