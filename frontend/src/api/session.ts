@@ -5,12 +5,16 @@ import type { AuthResponse } from './auth'
 import { authApi } from './auth'
 import { toApiError } from './client'
 
-/** 로그인·회원가입·재발급·비밀번호 변경 응답을 상태에 반영한다. */
+/**
+ * 로그인·회원가입·재발급·비밀번호 변경 응답을 상태에 반영한다.
+ * 열려 있는 가계부가 없으면(로그인 직후) 마지막으로 거래를 기록한 가계부, 기록이 없으면 개인 가계부로 연다 (D-43).
+ */
 export function applySession(auth: AuthResponse) {
   useAuthStore.getState().setSession(auth.accessToken, auth.user)
   const books = useBookStore.getState()
-  if (books.currentBookId == null && auth.user.personalBookId != null) {
-    books.setCurrentBookId(auth.user.personalBookId)
+  const first = auth.user.lastUsedBookId ?? auth.user.personalBookId
+  if (books.currentBookId == null && first != null) {
+    books.setCurrentBookId(first)
   }
 }
 

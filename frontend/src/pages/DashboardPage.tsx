@@ -22,6 +22,7 @@ import { usePrefsStore } from '@/stores/prefsStore'
 /**
  * 통합 대시보드 (F12)
  * 개인 영역과 공유 가계부별 영역을 시각적으로 분리하고, 서로 다른 가계부 금액은 합산하지 않는다 (D-18).
+ * 지금 열려 있는 가계부(로그인 직후엔 마지막으로 기록한 가계부, D-43)가 있는 영역·카드를 먼저 보여 준다.
  */
 export function DashboardPage() {
   const nickname = useAuthStore((s) => s.user?.nickname)
@@ -46,6 +47,11 @@ export function DashboardPage() {
 
 function DashboardBody({ data, month }: { data: Dashboard; month: string }) {
   const setCurrentBookId = useBookStore((s) => s.setCurrentBookId)
+  const currentBookId = useBookStore((s) => s.currentBookId)
+  const sharedFirst = data.sharedBooks.some((b) => b.bookId === currentBookId)
+  const sharedBooks = sharedFirst
+    ? [...data.sharedBooks].sort((x, y) => Number(y.bookId === currentBookId) - Number(x.bookId === currentBookId))
+    : data.sharedBooks
   const includeMyPrivate = usePrefsStore((s) => s.includeMyPrivate)
   const setIncludeMyPrivate = usePrefsStore((s) => s.setIncludeMyPrivate)
   const p = data.personal
@@ -53,7 +59,7 @@ function DashboardBody({ data, month }: { data: Dashboard; month: string }) {
   return (
     <div className="grid gap-4 lg:grid-cols-2">
       {/* 개인 영역 */}
-      <section aria-labelledby="personal-title" className="rounded-card border-t-4 border-t-personal bg-surface p-5 shadow-card ring-1 ring-line">
+      <section aria-labelledby="personal-title" className={cn('rounded-card border-t-4 border-t-personal bg-surface p-5 shadow-card ring-1 ring-line', sharedFirst && 'order-2')}>
         <header className="mb-4 flex items-center justify-between">
           <h2 id="personal-title" className="font-semibold text-personal">개인</h2>
           {p && (
@@ -77,7 +83,7 @@ function DashboardBody({ data, month }: { data: Dashboard; month: string }) {
       </section>
 
       {/* 공유 영역 */}
-      <section aria-labelledby="shared-title" className="rounded-card border-t-4 border-t-shared bg-surface p-5 shadow-card ring-1 ring-line">
+      <section aria-labelledby="shared-title" className={cn('rounded-card border-t-4 border-t-shared bg-surface p-5 shadow-card ring-1 ring-line', sharedFirst && 'order-1')}>
         <header className="mb-4 flex items-center justify-between">
           <h2 id="shared-title" className="font-semibold text-shared">공유 가계부</h2>
           <Link to="/books?create=1" className="text-sm text-ink-muted hover:text-ink">+ 새 가계부</Link>
@@ -98,7 +104,7 @@ function DashboardBody({ data, month }: { data: Dashboard; month: string }) {
             className="mb-3 rounded-xl bg-canvas px-4 py-2.5"
           />
           <ul className="space-y-3">
-            {data.sharedBooks.map((b) => {
+            {sharedBooks.map((b) => {
               // 스위치를 켜면 본인에게만 내려온 내 나만 보기 금액을 더한다 (D-42). 내 결제·부담은 정산 기준이라 그대로
               const income = b.income + (includeMyPrivate ? b.myPrivateIncome : 0)
               const expense = b.expense + (includeMyPrivate ? b.myPrivateExpense : 0)
@@ -130,7 +136,7 @@ function DashboardBody({ data, month }: { data: Dashboard; month: string }) {
       </section>
 
       {/* 최근 거래 */}
-      <Card title="최근 거래" className="lg:col-span-2">
+      <Card title="최근 거래" className="order-3 lg:col-span-2">
         {data.recentTransactions.length === 0 ? (
           <EmptyState title="아직 기록한 거래가 없어요" />
         ) : (

@@ -117,7 +117,7 @@
 ### 4.3 사용자 (F01)
 | 상태 | 메서드 | 경로 | 권한 | 설명 |
 |---|---|---|---|---|
-| ✅ | GET | /users/me | 👤 | 내 정보(+개인 가계부 id, `hasPassword`). 이메일 없는 소셜 가입자는 `email: null` (D-38) |
+| ✅ | GET | /users/me | 👤 | 내 정보(+개인 가계부 id, `hasPassword`). 이메일 없는 소셜 가입자는 `email: null` (D-38). `lastUsedBookId` = 마지막으로 거래를 기록한 가계부(활성 구성원인 가계부만, 없으면 null) — 로그인·회원가입·재발급 응답의 `user` 에도 포함 (D-43) |
 | ✅ | PATCH | /users/me | 👤 | 프로필(닉네임) 수정 |
 | ✅ | PATCH | /users/me/password | 👤 | 비밀번호 변경(현재 비밀번호 확인, 전체 Refresh Token 폐기, 현재 기기에 새 세션 발급) |
 | ✅ | POST | /users/me/password | 👤 | 비밀번호 만들기 `{newPassword}` — 소셜 전용 계정만(있으면 409, 이메일 없으면 400). 현재 기기에 새 세션 |
@@ -261,7 +261,7 @@
 | + | 간편 로그인 버튼 | `/login`, `/signup` 아래 (키가 설정된 제공자만). 로그인 화면은 이 기기에서 마지막으로 쓴 방법(이메일·카카오·구글)에 "최근 사용" 표시(브라우저 저장소 `shared-ledger:last-login`), 마지막이 구글이면 "다른 구글 계정으로 로그인"(`account=choose`) | GET /auth/oauth/providers → 페이지 이동 /auth/oauth/{provider}/authorize |
 | + | 간편 로그인 결과 | `/oauth/result?status=…` (로그인 여부 무관) — 성공은 `next`, 처음이면 가입, 오류는 안내 | 없음 (세션은 앱 시작 시 Refresh 쿠키로 복구) |
 | + | 간편 가입 | `/oauth/signup?redirect=` (닉네임 + 약관 동의) | GET/POST /auth/oauth/signup |
-| 3 | 통합 대시보드 | `/` (로그인 상태). 공유 가계부 영역의 "내 나만 보기 포함" 스위치를 켜면 카드 합계에 `myPrivateIncome`·`myPrivateExpense` 를 더해 보여 준다(내 결제·내 부담은 그대로, D-42) | GET /dashboard |
+| 3 | 통합 대시보드 | `/` (로그인 상태). 지금 열려 있는 가계부(로그인 직후엔 `lastUsedBookId`, D-43)가 공유 가계부면 공유 영역과 그 카드를 먼저 보여 준다. 공유 가계부 영역의 "내 나만 보기 포함" 스위치를 켜면 카드 합계에 `myPrivateIncome`·`myPrivateExpense` 를 더해 보여 준다(내 결제·내 부담은 그대로, D-42) | GET /dashboard |
 | 4·5 | 개인/공유 가계부 홈 | `/books/:bookId` (월 달력 기본) | GET /books/{id}, /calendar, /summary |
 | 6 | 가계부 선택·전환 | 사이드바/상단 스위처, `/books` | GET /books, POST /books |
 | 7 | 월별 달력 | `/books/:bookId/calendar` | GET /calendar, /transactions?from=&to= |
