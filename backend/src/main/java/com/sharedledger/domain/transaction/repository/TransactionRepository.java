@@ -174,4 +174,18 @@ public interface TransactionRepository extends JpaRepository<Transaction, Long>,
             """)
     List<DailySumRow> dailySums(@Param("bookId") Long bookId, @Param("userId") Long userId,
                                 @Param("from") LocalDate from, @Param("to") LocalDate to);
+
+    /**
+     * 내가 마지막으로 거래를 기록한 가계부 (지금도 활성 구성원인, 삭제되지 않은 가계부만, 등록 시각 최신순).
+     * 로그인했을 때 처음 열 가계부 (D-43). 내가 쓴 거래만 보므로 남의 거래·PRIVATE 와 무관하다.
+     */
+    @Query("""
+            select t.book.id from Transaction t
+            where t.author.id = :userId and t.deletedAt is null and t.book.deletedAt is null
+              and exists (select m.id from BookMember m
+                          where m.book = t.book and m.user.id = :userId
+                            and m.status = com.sharedledger.domain.book.entity.MemberStatus.ACTIVE)
+            order by t.createdAt desc, t.id desc
+            """)
+    List<Long> findRecentBookIds(@Param("userId") Long userId, Pageable pageable);
 }

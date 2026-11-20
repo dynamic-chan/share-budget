@@ -10,6 +10,8 @@ export interface UserResponse {
   /** false 면 간편 로그인 전용 계정 — 비밀번호 변경 대신 만들기, 탈퇴 시 비밀번호 확인 없음 */
   hasPassword: boolean
   createdAt: string
+  /** 마지막으로 거래를 기록한 가계부 (없으면 null). 로그인했을 때 처음 열 가계부 (D-43) */
+  lastUsedBookId: number | null
 }
 
 export type OAuthProviderId = 'kakao' | 'google'
