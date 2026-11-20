@@ -11,7 +11,7 @@ import com.sharedledger.domain.budget.entity.Budget;
 
 public interface BudgetRepository extends JpaRepository<Budget, Long> {
 
-    @Query("select b from Budget b left join fetch b.category where b.book.id = :bookId and b.budgetMonth = :month")
+    @Query("select b from Budget b left join fetch b.category left join fetch b.member where b.book.id = :bookId and b.budgetMonth = :month")
     List<Budget> findByBookIdAndBudgetMonth(@Param("bookId") Long bookId, @Param("month") LocalDate budgetMonth);
 
     boolean existsByBookIdAndBudgetMonth(Long bookId, LocalDate budgetMonth);

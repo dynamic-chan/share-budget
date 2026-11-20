@@ -4,7 +4,7 @@
 - 스키마: **`ledger`** (Supabase Data API 노출 방지, D-22)
 - 마이그레이션: Flyway (`database/migration/V{n}__{desc}.sql`) — D-21
 - **구현 상태** — `V1__init_schema.sql`(19개 테이블), `V2__seed_data.sql`(초기 데이터), `V3__refresh_token_revoke_reason.sql`(STEP 3). Supabase 적용 완료(2026-11-09, v3)
-- 이후 추가: V4(비밀번호 재설정·약관), V5(간편 로그인), V6(거래내역 가져오기), **V7(카테고리 세부 항목·가계부별 숨기기, D-40 — 24개 테이블)**
+- 이후 추가: V4(비밀번호 재설정·약관), V5(간편 로그인), V6(거래내역 가져오기), V7(카테고리 세부 항목·가계부별 숨기기, D-40), **V8(구성원별 예산·매달 이어지는 예산, D-41 — 25개 테이블)**
 - ERD: [ERD.md](ERD.md)
 
 ## 1. 공통 설계 원칙
@@ -36,7 +36,7 @@
 | 5 | categories | 핵심 | ✅ | 카테고리(공통·가계부별) |
 | 6 | payment_methods | 핵심 | ✅ | 결제 수단 |
 | 7 | transaction_shares | 핵심 | ✅ | 거래별 부담자·부담액 |
-| 8 | budgets | 핵심 | ✅ | 월/카테고리 예산 |
+| 8 | budgets | 핵심 | ✅ | 월/카테고리/구성원 예산 (구성원은 V8) |
 | 9 | book_invitations | 핵심 | ✅ | 초대 |
 | 10 | settlements | 핵심 | ✅ | 정산 헤더 |
 | 11 | settlement_items | 핵심 | ✅ | 정산 상세 — 송금 지시(누가 누구에게 얼마) |
@@ -53,6 +53,7 @@
 | 22 | **import_batches** | **추가(V6)** | ✅ | 가져온 묶음 — 되돌리기 단위 (D-35) |
 | 23 | **merchant_category_rules** | **추가(V6)** | ✅ | 가맹점 → 카테고리 추천 (사용자·가계부별) |
 | 24 | **book_hidden_categories** | **추가(V7)** | ✅ | 가계부별로 숨긴 기본 카테고리 (D-40) |
+| 25 | **budget_months** | **추가(V8)** | ✅ | 예산을 직접 정한 달 — 없는 달은 이전 예산을 이어받음 (D-41) |
 
 **추가 테이블 근거**
 - `settlement_members`: 원본 F07 "구성원별 결제/부담 금액 집계"를 정산 시점 값으로 보존해야 이후 거래 변경과 무관하게 정산 결과를 재현할 수 있다.
@@ -208,13 +209,16 @@ WHERE t.book_id = :bookId
 | id | BIGINT IDENTITY | N | | PK |
 | book_id | BIGINT | N | | FK books |
 | budget_month | DATE | N | | 해당 월 1일 `CHECK (EXTRACT(DAY FROM budget_month)=1)` |
-| category_id | BIGINT | Y | | NULL = 월 전체 예산 |
+| category_id | BIGINT | Y | | 카테고리(세부 항목 포함) 예산. category_id·member_id 모두 NULL = 월 전체 예산 |
+| member_id | BIGINT | Y | | FK users (V8, D-41). 구성원별 예산 — 공유 가계부, 그 구성원의 한 달 부담액 기준 |
 | amount | NUMERIC(15,2) | N | | `CHECK (amount >= 0)` |
 | created_by | BIGINT | N | | FK users |
 | created_at / updated_at | TIMESTAMPTZ | | | |
 
-- `uk_budgets_book_month_category` : UNIQUE(book_id, budget_month, COALESCE(category_id, 0))
-- 사용액 계산: 공유 가계부 = `visibility='BOOK'` EXPENSE 합계(D-03), 개인 가계부 = 전체 EXPENSE 합계
+- `uk_budgets_book_month_target` : UNIQUE(book_id, budget_month, COALESCE(category_id, 0), COALESCE(member_id, 0)) (V8 에서 `uk_budgets_book_month_category` 대체)
+- `ck_budgets_target` : category_id 와 member_id 를 함께 쓰지 않는다 (구성원별 예산은 한 달 전체 부담액만)
+- 사용액 계산: 공유 가계부 = `visibility='BOOK'` EXPENSE 합계(D-03), 개인 가계부 = 전체 EXPENSE 합계. 구성원별 예산 = 그 구성원의 `transaction_shares` 합계(BOOK EXPENSE)
+- 행은 그 예산을 **직접 정한 달**에만 있다. 조회하는 달에 `budget_months` 가 없으면 그 이전 가장 최근에 정한 달의 행을 쓴다 (§3.25)
 
 ### 3.9 book_invitations
 | 컬럼 | 타입 | NULL | 기본값 | 설명 |
@@ -401,6 +405,18 @@ user_id(PK·FK), default_book_id(FK books NULL), week_start_day INT DEFAULT 0 (0
 서버도 숨긴 카테고리로의 기록을 막지 않는다(과거 거래 수정이 깨지지 않도록). 숨긴 최상위 카테고리의 세부 항목도 함께 숨김으로 표시한다.
 "안 쓴 기본 카테고리 정리"의 사용 건수는 요청자가 볼 수 있는 거래만 센다(남의 나만 보기 거래 비노출).
 
+### 3.25 budget_months (V8, D-41)
+| 컬럼 | 타입 | 설명 |
+|---|---|---|
+| book_id | BIGINT | PK, FK books |
+| budget_month | DATE | PK, 해당 월 1일 `CHECK (EXTRACT(DAY FROM budget_month)=1)` |
+| set_by | BIGINT | FK users — 마지막으로 저장한 관리자 |
+| set_at | TIMESTAMPTZ | |
+
+예산을 **직접 정한 달**. 예산은 정한 달부터 다음에 정한 달 전까지 매달 이어진다(매달 행을 복사하지 않음).
+예산 행 없이 이 표에만 있으면 "이 달부터 예산 없음"이고, 이 표의 행을 지우면(`DELETE /budgets?month=`) 이전 예산을 다시 이어받는다.
+V8 은 기존 예산이 있던 달을 모두 이 표에 옮겼다.
+
 ## 4. 원본 추가 설계 요구사항 대응표
 
 | 원본 6장 요구 | 대응 |
@@ -438,7 +454,7 @@ user_id(PK·FK), default_book_id(FK books NULL), week_start_day INT DEFAULT 0 (0
 | `ck_tx_private_payer` | PRIVATE 거래의 결제자 = 작성자 (D-02, D-03) |
 | `ck_tx_settlement_target` | 정산에는 BOOK 지출만 포함 (D-03, D-19) |
 | `uk_tx_shares_tx_user` · `ck_tx_shares_ratio` | 거래당 부담자 중복 금지, 비율 0~100 |
-| `uk_budgets_book_month_category` (식 인덱스) · `ck_budgets_month` | 월·카테고리 예산 유일(NULL=전체 포함), 월은 1일 |
+| `uk_budgets_book_month_target` (식 인덱스) · `ck_budgets_month` · `ck_budgets_target` | 월·카테고리·구성원 예산 유일(NULL=전체 포함), 월은 1일, 카테고리×구성원 조합 금지 |
 | `ck_settlement_members_balance` | 잔액 = 결제액 − 부담액 |
 | `ck_settlement_items_parties` | 자기 자신에게 송금 금지 |
 | `ck_settlements_completed` · `ck_settlements_canceled` | 상태와 처리 일시 일치 |
