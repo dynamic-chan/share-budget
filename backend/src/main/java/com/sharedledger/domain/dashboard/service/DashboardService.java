@@ -16,6 +16,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.sharedledger.domain.book.entity.Book;
 import com.sharedledger.domain.book.entity.BookMember;
+import com.sharedledger.domain.book.entity.BookType;
 import com.sharedledger.domain.book.repository.BookMemberRepository;
 import com.sharedledger.domain.dashboard.dto.DashboardResponse;
 import com.sharedledger.domain.dashboard.dto.DashboardResponse.PersonalArea;
@@ -47,8 +48,11 @@ public class DashboardService {
     private final TransactionRepository transactionRepository;
     private final Clock clock;
 
+    /**
+     * @param recentType 최근 거래를 이 유형의 가계부로만 좁힌다(null = 전체). 홈은 지금 열린 가계부 유형만 보여 준다 (D-44)
+     */
     @Transactional(readOnly = true)
-    public DashboardResponse get(Long userId, YearMonth month) {
+    public DashboardResponse get(Long userId, YearMonth month, BookType recentType) {
         YearMonth target = month == null ? AppTime.thisMonth(clock) : month;
         LocalDate from = target.atDay(1);
         LocalDate to = target.atEndOfMonth();
@@ -76,7 +80,9 @@ public class DashboardService {
                 .map(b -> sharedCard(b, sums, myPrivate, myBurden, memberCounts, userId, from, to))
                 .toList();
 
-        return new DashboardResponse(target, personal, shared, recent(bookIds, userId));
+        List<Long> recentBookIds = recentType == null ? bookIds
+                : books.stream().filter(b -> b.getType() == recentType).map(Book::getId).toList();
+        return new DashboardResponse(target, personal, shared, recent(recentBookIds, userId));
     }
 
     private PersonalArea personalArea(Book book, Map<Long, List<BookTypeSum>> sums, Long userId, YearMonth month) {
@@ -105,6 +111,9 @@ public class DashboardService {
 
     /** 내가 볼 수 있는 거래(공유 + 내 PRIVATE) 중 최근 등록순 */
     private List<RecentTransaction> recent(List<Long> bookIds, Long userId) {
+        if (bookIds.isEmpty()) {
+            return List.of();
+        }
         Specification<Transaction> visible = (root, query, cb) -> cb.and(
                 root.get("book").get("id").in(bookIds),
                 cb.isNull(root.get("deletedAt")),
