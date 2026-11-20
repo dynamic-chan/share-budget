@@ -292,6 +292,12 @@ pg_dump "postgresql://postgres.<ref>:<비밀번호>@<pooler-host>:5432/postgres?
 pg_restore --no-owner --dbname="<접속 문자열>" ledger-YYYYMMDD-HHMM.dump
 ```
 
+**운영 서버에서 백업하기** (2026-11-20 부터, v2.1.0-beta.1 배포 때 처음 사용)
+- Supabase 가 PostgreSQL 17 이라 Ubuntu 기본 `pg_dump` 로는 덤프할 수 없다. 서버에 PGDG 저장소의 `postgresql-client-17` 을 설치해 두었다 → `/usr/lib/postgresql/17/bin/pg_dump`
+- 접속 정보는 `/etc/shared-ledger/backend.env` 의 `DB_URL`·`DB_USERNAME`·`DB_PASSWORD` 를 읽어 `PGHOST`·`PGPORT`·`PGDATABASE`·`PGUSER`·`PGPASSWORD`(+`PGSSLMODE=require`) 환경변수로 넘긴다. 비밀번호를 명령줄 인자·화면에 남기지 않는다
+- 저장 위치 `/var/backups/shared-ledger/` (폴더 700, 파일 600 — `umask 077`), 파일 이름 `ledger-YYYYMMDD-HHMM-before-V{n}.dump`(UTC)
+- 덤프 후 `pg_restore --list` 로 표 개수와 `flyway_schema_history` 가 들어 있는지 확인한다
+
 Supabase Pro 플랜은 일일 자동 백업을 제공한다 (대시보드 → Database → Backups). 수동 덤프는 배포 직전 안전장치다.
 
 ## 8. 운영 체크리스트
