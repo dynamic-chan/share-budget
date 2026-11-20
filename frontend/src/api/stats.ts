@@ -1,3 +1,4 @@
+import type { BookType } from './books'
 import { request } from './client'
 import type { TransactionType, Visibility } from './transactions'
 
@@ -99,5 +100,7 @@ export const statsApi = {
     request<{ month: string; members: MemberStat[] }>({ method: 'GET', url: `${base(bookId)}/members`, params: { month } }),
   yearly: (bookId: number, year: number, includeMyPrivate = false) =>
     request<YearlyStats>({ method: 'GET', url: `${base(bookId)}/yearly`, params: { year, includeMyPrivate } }),
-  dashboard: (month: string) => request<Dashboard>({ method: 'GET', url: '/dashboard', params: { month } }),
+  /** bookType 을 주면 최근 거래를 그 유형의 가계부로만 좁힌다 (D-44) */
+  dashboard: (month: string, bookType?: BookType) =>
+    request<Dashboard>({ method: 'GET', url: '/dashboard', params: { month, bookType } }),
 }

@@ -1,6 +1,8 @@
 package com.sharedledger.domain.statistics;
 
 import static org.hamcrest.Matchers.contains;
+import static org.hamcrest.Matchers.everyItem;
+import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.not;
 import static org.hamcrest.Matchers.hasItem;
@@ -192,6 +194,27 @@ class StatisticsAndDashboardIntegrationTest {
         api.get(b, "/api/v1/dashboard?month=2026-11")
                 .andExpect(jsonPath("$.data.recentTransactions[*].amount").value(hasItem(50000)))
                 .andExpect(jsonPath("$.data.sharedBooks[0].myBurden").value(8000));
+    }
+
+    @Test
+    void 최근_거래는_가계부_유형으로_좁힐_수_있다() throws Exception {
+        // 홈은 지금 열린 가계부 유형만 보여 준다 (D-44)
+        api.get(a, "/api/v1/dashboard?month=2026-11&bookType=PERSONAL")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.recentTransactions", hasSize(2)))
+                .andExpect(jsonPath("$.data.recentTransactions[*].bookId").value(everyItem(is(a.personalBookId().intValue()))));
+        api.get(a, "/api/v1/dashboard?month=2026-11&bookType=SHARED")
+                .andExpect(jsonPath("$.data.recentTransactions", hasSize(4)))   // B 의 PRIVATE 는 여전히 없다
+                .andExpect(jsonPath("$.data.recentTransactions[*].bookId").value(everyItem(is(bookId.intValue()))))
+                .andExpect(jsonPath("$.data.recentTransactions[*].amount").value(not(hasItem(50000))));
+        api.get(a, "/api/v1/dashboard?month=2026-11")
+                .andExpect(jsonPath("$.data.recentTransactions", hasSize(6)));
+        // 공유 가계부가 없는 사람
+        TestUser solo = api.signup("Solo");
+        api.get(solo, "/api/v1/dashboard?bookType=SHARED")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.recentTransactions", hasSize(0)));
+        api.get(a, "/api/v1/dashboard?bookType=NOPE").andExpect(status().isBadRequest());
     }
 
     @Test
