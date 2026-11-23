@@ -174,6 +174,7 @@
 | ✅ | GET | /books/{bookId}/transactions/{txId} | 👥 | 상세(PRIVATE는 작성자만, 그 외 404). `editable`, `locked`, `imported`(가져온 거래, V2.0), `version` 포함. 목록 항목에도 `imported` |
 | ✅ | PUT | /books/{bookId}/transactions/{txId} | 👥 | 수정(작성자 또는 BOOK 거래의 ADMIN, D-08 / 정산 잠금 409 D-05 / `version` 불일치 409). 공개 범위는 작성자만 변경 |
 | ✅ | DELETE | /books/{bookId}/transactions/{txId} | 👥 | 삭제(소프트) |
+| ✅ | PATCH | /books/{bookId}/transactions/visibility | 👥 | 공개 범위 일괄 변경 (D-46, 공유 가계부만 — 개인 400 `PERSONAL_BOOK_RESTRICTED`). 본문 `{transactionIds(1~100), visibility}` → `{changed, unchanged}`. 내가 쓴 미정산 거래만, 하나라도 안 되면 전부 취소(남의 PRIVATE·없는 거래 404, 남의 거래 403, 정산 잠금 409). 함께 보기 지출 = 결제자 나·구성원 전원 1/N, 나만 보기 = 결제자·부담자 나 |
 | ✅ | GET | /books/{bookId}/calendar?month=YYYY-MM | 👥 | 일자별 수입·지출 합계 + 월 합계 (요청자가 볼 수 있는 거래 기준). `privateIncome`·`privateExpense` = 그중 내 PRIVATE 거래 금액(공유 가계부만, 통계·대시보드에는 빠진다는 안내용, D-28) |
 | ✅ | GET | /books/{bookId}/summary?from=&to= | 👥 | 기간 수입·지출 합계 |
 | ✅ | GET | /books/{bookId}/transactions/totals | 👥 | 목록과 같은 조건(`page,size` 제외)의 `count`·`income`·`expense`. 요청자가 볼 수 있는 거래만(남의 PRIVATE 제외). 거래 목록에 필터를 걸었을 때 위 합계로 사용 (D-42) |
@@ -265,7 +266,7 @@
 | 4·5 | 개인/공유 가계부 홈 | `/books/:bookId` (월 달력 기본) | GET /books/{id}, /calendar, /summary |
 | 6 | 가계부 선택·전환 | 사이드바/상단 스위처, `/books` | GET /books, POST /books |
 | 7 | 월별 달력 | `/books/:bookId/calendar` | GET /calendar, /transactions?from=&to= |
-| 8 | 거래 목록 | `/books/:bookId/transactions` (가져온 거래 아이콘, 머리에 "가져오기" 버튼). 필터를 걸면 위 합계를 "조건에 맞는 거래 N건·수입·지출"로 | GET /transactions, /transactions/totals |
+| 8 | 거래 목록 | `/books/:bookId/transactions` (가져온 거래 아이콘, 머리에 "가져오기" 버튼). 필터를 걸면 위 합계를 "조건에 맞는 거래 N건·수입·지출"로. 공유 가계부는 "여러 건 고르기"로 내 거래의 공개 범위를 한꺼번에 변경(D-46) | GET /transactions, /transactions/totals, PATCH /transactions/visibility |
 | + | 명세서 가져오기 | `/books/:bookId/import` — 파일 고르기 → (열 지정) → 미리보기(줄 선택·카테고리·공개 범위·결제수단) → 등록, 내가 가져온 기록·되돌리기 | /imports/preview, POST/GET/DELETE /imports |
 | 9 | 거래 등록·수정 | `/books/:bookId/transactions/new`, `/:txId/edit` — 지출이면 고른 카테고리·이번 달 전체·내 예산의 남은 금액과 이 거래 후 금액 안내(넘어도 저장 가능, 수정 중인 거래는 빼고 계산, 공유 가계부의 나만 보기 거래는 예산에 안 들어간다고 안내, D-41) | POST/PUT /transactions, GET /categories, /payment-methods, /members, /budgets |
 | 10 | 거래 상세 | `/books/:bookId/transactions/:txId` | GET /transactions/{id} |

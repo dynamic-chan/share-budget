@@ -8,6 +8,7 @@ import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -24,6 +25,8 @@ import com.sharedledger.domain.transaction.dto.TransactionDtos.ListTotals;
 import com.sharedledger.domain.transaction.dto.TransactionDtos.SummaryResponse;
 import com.sharedledger.domain.transaction.dto.TransactionDtos.TransactionListItem;
 import com.sharedledger.domain.transaction.dto.TransactionDtos.TransactionResponse;
+import com.sharedledger.domain.transaction.dto.TransactionDtos.VisibilityChangeRequest;
+import com.sharedledger.domain.transaction.dto.TransactionDtos.VisibilityChangeResponse;
 import com.sharedledger.domain.transaction.entity.TransactionType;
 import com.sharedledger.domain.transaction.entity.Visibility;
 import com.sharedledger.domain.transaction.service.TransactionService;
@@ -98,6 +101,15 @@ public class TransactionController {
                                                    @PathVariable Long transactionId,
                                                    @Valid @RequestBody SaveRequest request) {
         return ApiResponse.ok(transactionService.update(bookId, transactionId, me.id(), request));
+    }
+
+    @Operation(summary = "공개 범위 일괄 변경 (D-46)",
+            description = "공유 가계부만. 내가 쓴, 정산에 묶이지 않은 거래 최대 100건. 하나라도 안 되면 아무것도 바꾸지 않는다. "
+                    + "함께 보기 지출은 결제자 나·구성원 전원 1/N")
+    @PatchMapping("/transactions/visibility")
+    public ApiResponse<VisibilityChangeResponse> changeVisibility(@CurrentUser AuthUser me, @PathVariable Long bookId,
+                                                                  @Valid @RequestBody VisibilityChangeRequest request) {
+        return ApiResponse.ok(transactionService.changeVisibility(bookId, me.id(), request));
     }
 
     @Operation(summary = "거래 삭제 (소프트)")

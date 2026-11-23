@@ -340,6 +340,109 @@ class TransactionIntegrationTest {
         }
     }
 
+    @Nested
+    @DisplayName("공개 범위 일괄 변경 (D-46)")
+    class BulkVisibility {
+
+        @Test
+        void 나만_보기를_한꺼번에_함께_보기로_바꾸면_지출은_결제자_나_전원_1N() throws Exception {
+            Long expenseA = create(member, expense("선물", 10_001, Map.of("visibility", "PRIVATE")));
+            Long expenseB = create(member, expense("간식", 3_000, Map.of("visibility", "PRIVATE")));
+            Long income = create(member, body("INCOME", "용돈", 5_000, Map.of("visibility", "PRIVATE")));
+            Long already = create(member, expense("이미 공개", 1_000, Map.of()));
+
+            api.patch(member, txUrl + "/visibility", Map.of(
+                            "transactionIds", List.of(expenseA, expenseB, income, already, expenseA), "visibility", "BOOK"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.changed").value(3))
+                    .andExpect(jsonPath("$.data.unchanged").value(1));
+
+            // 다른 구성원에게 보이고, 지출은 결제자 나 + 구성원 전원 1/N (나머지 1원은 결제자)
+            api.get(admin, txUrl + "?from=" + DATE + "&to=" + DATE)
+                    .andExpect(jsonPath("$.data.content", hasSize(4)));
+            api.get(admin, txUrl + "/{id}", expenseA)
+                    .andExpect(jsonPath("$.data.visibility").value("BOOK"))
+                    .andExpect(jsonPath("$.data.payer.userId").value(member.id()))
+                    .andExpect(jsonPath("$.data.shareType").value("EQUAL"))
+                    .andExpect(jsonPath("$.data.shares[?(@.userId == " + member.id() + ")].amount").value(contains(5001)))
+                    .andExpect(jsonPath("$.data.shares[?(@.userId == " + admin.id() + ")].amount").value(contains(5000)))
+                    .andExpect(jsonPath("$.data.version").value(1));
+            api.get(admin, txUrl + "/{id}", income)
+                    .andExpect(jsonPath("$.data.visibility").value("BOOK"))
+                    .andExpect(jsonPath("$.data.shares", hasSize(0)));
+            api.get(member, txUrl + "/{id}", already).andExpect(jsonPath("$.data.version").value(0));
+        }
+
+        @Test
+        void 함께_보기를_나만_보기로_바꾸면_결제자와_부담자는_나로_돌아온다() throws Exception {
+            Long id = create(member, expense("대신 결제", 8_000, Map.of("payerId", admin.id())));
+
+            api.patch(member, txUrl + "/visibility", Map.of("transactionIds", List.of(id), "visibility", "PRIVATE"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.changed").value(1));
+
+            api.get(member, txUrl + "/{id}", id)
+                    .andExpect(jsonPath("$.data.visibility").value("PRIVATE"))
+                    .andExpect(jsonPath("$.data.payer.userId").value(member.id()))
+                    .andExpect(jsonPath("$.data.shares", hasSize(1)))
+                    .andExpect(jsonPath("$.data.shares[0].userId").value(member.id()))
+                    .andExpect(jsonPath("$.data.shares[0].amount").value(8000));
+            api.get(admin, txUrl + "/{id}", id).andExpect(status().isNotFound());
+        }
+
+        @Test
+        void 하나라도_바꿀_수_없으면_아무것도_바꾸지_않는다() throws Exception {
+            Long mine = create(member, expense("내 거래", 1_000, Map.of("visibility", "PRIVATE")));
+            Long adminShared = create(admin, expense("관리자 공개", 1_000, Map.of()));
+            Long adminPrivate = create(admin, expense("관리자 비밀", 1_000, Map.of("visibility", "PRIVATE")));
+            Long locked = create(member, expense("정산됨", 1_000, Map.of()));
+            Long settlement = jdbc.queryForObject("""
+                    INSERT INTO ledger.settlements (book_id, requester_id, period_start, period_end, total_amount)
+                    VALUES (?, ?, DATE '2026-11-01', DATE '2026-11-30', 1000) RETURNING id""", Long.class, bookId, admin.id());
+            jdbc.update("UPDATE ledger.transactions SET settlement_id = ? WHERE id = ?", settlement, locked);
+
+            String url = txUrl + "/visibility";
+            // 남이 쓴 공개 거래 → 403 (관리자라도 남의 공개 범위는 못 바꿈)
+            api.patch(member, url, Map.of("transactionIds", List.of(mine, adminShared), "visibility", "BOOK"))
+                    .andExpect(status().isForbidden());
+            // 남의 나만 보기 거래·없는 거래 → 404 (존재 비노출)
+            api.patch(member, url, Map.of("transactionIds", List.of(mine, adminPrivate), "visibility", "BOOK"))
+                    .andExpect(status().isNotFound())
+                    .andExpect(jsonPath("$.error.code").value("TRANSACTION_NOT_FOUND"));
+            api.patch(member, url, Map.of("transactionIds", List.of(mine, 999_999L), "visibility", "BOOK"))
+                    .andExpect(status().isNotFound());
+            // 정산에 묶인 거래 → 409
+            api.patch(member, url, Map.of("transactionIds", List.of(mine, locked), "visibility", "PRIVATE"))
+                    .andExpect(status().isConflict())
+                    .andExpect(jsonPath("$.error.code").value("TRANSACTION_LOCKED_BY_SETTLEMENT"));
+
+            api.get(member, txUrl + "/{id}", mine)
+                    .andExpect(jsonPath("$.data.visibility").value("PRIVATE"))
+                    .andExpect(jsonPath("$.data.version").value(0));
+            api.get(member, txUrl + "/{id}", locked).andExpect(jsonPath("$.data.visibility").value("BOOK"));
+        }
+
+        @Test
+        void 공유_가계부_구성원만_한_번에_100건까지() throws Exception {
+            Long mine = create(member, expense("내 거래", 1_000, Map.of("visibility", "PRIVATE")));
+
+            String personalUrl = "/api/v1/books/" + member.personalBookId() + "/transactions/visibility";
+            api.patch(member, personalUrl, Map.of("transactionIds", List.of(1L), "visibility", "BOOK"))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.error.code").value("PERSONAL_BOOK_RESTRICTED"));
+            api.patch(outsider, txUrl + "/visibility", Map.of("transactionIds", List.of(mine), "visibility", "BOOK"))
+                    .andExpect(status().isNotFound())
+                    .andExpect(jsonPath("$.error.code").value("BOOK_NOT_FOUND"));
+            api.patch(member, txUrl + "/visibility", Map.of("transactionIds", List.of(), "visibility", "BOOK"))
+                    .andExpect(status().isBadRequest());
+            api.patch(member, txUrl + "/visibility", Map.of("transactionIds", List.of(mine)))
+                    .andExpect(status().isBadRequest());
+            List<Long> tooMany = java.util.stream.LongStream.rangeClosed(1, 101).boxed().toList();
+            api.patch(member, txUrl + "/visibility", Map.of("transactionIds", tooMany, "visibility", "BOOK"))
+                    .andExpect(status().isBadRequest());
+        }
+    }
+
     // ------------------------------------------------------------------ helpers
 
     private Long create(TestUser user, Map<String, Object> body) throws Exception {

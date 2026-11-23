@@ -19,6 +19,7 @@ import com.sharedledger.domain.user.entity.User;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 
@@ -52,6 +53,18 @@ public final class TransactionDtos {
             @Valid @Size(max = 50) List<ShareRequest> shares,
             @Size(max = 500, message = "메모는 500자 이하로 입력해 주세요.") String memo,
             Long version
+    ) {
+    }
+
+    /**
+     * 여러 거래의 공개 범위를 한꺼번에 바꾼다 (D-46, 공유 가계부만).
+     * 내가 쓴, 정산에 묶이지 않은 거래만 바꿀 수 있고 하나라도 안 되면 아무것도 바꾸지 않는다.
+     * 함께 보기 지출은 결제자 = 나, 활성 구성원 전원 1/N. 나만 보기는 결제자·부담자 = 나.
+     */
+    public record VisibilityChangeRequest(
+            @NotEmpty(message = "거래를 골라 주세요.") @Size(max = 100, message = "한 번에 100건까지 바꿀 수 있어요.")
+            List<@NotNull Long> transactionIds,
+            @NotNull(message = "공개 범위를 골라 주세요.") Visibility visibility
     ) {
     }
 
@@ -101,6 +114,10 @@ public final class TransactionDtos {
                     t.getShareType(), t.getShares().stream().map(ShareResponse::of).toList(), t.getMemo(),
                     t.isLocked(), editable, t.isImported(), t.getVersion(), t.getCreatedAt(), t.getUpdatedAt());
         }
+    }
+
+    /** 공개 범위 일괄 변경 결과. unchanged = 이미 그 공개 범위였던 거래 수 */
+    public record VisibilityChangeResponse(int changed, int unchanged) {
     }
 
     /** 목록 항목 (부담 내역 제외). mine = 내가 작성한 거래, imported = 명세서·문자에서 가져온 거래 */
