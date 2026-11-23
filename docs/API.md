@@ -215,7 +215,7 @@
 | 상태 | 메서드 | 경로 | 권한 | 설명 |
 |---|---|---|---|---|
 | ✅ | GET | /books/{bookId}/budgets?month= | 👥 | 예산 + 사용액·사용률·잔여·초과 여부 (공유 = 공유 지출만). 최상위 카테고리 예산은 세부 항목 지출 포함하고 `breakdown[]` 에 세부 항목별 사용액(상위로만 기록한 금액은 "세부 미지정"), 세부 항목 예산은 그 항목만(`parentId`). 이름은 "상위 › 세부". `members[]` = 구성원별 예산(사용액 = 그 구성원 부담액). 그 달에 정한 예산이 없으면 이전에 정한 달 예산을 이어받는다 — `sourceMonth`(적용 중인 예산을 정한 달, 없으면 null)·`inherited` (D-41) |
-| ✅ | PUT | /books/{bookId}/budgets | 🛡(개인=본인) | 월 예산 일괄 저장 `{month, total, categories[], members[{userId, amount}]}` — 빠진 예산은 삭제, 이 달부터 다음에 정한 달 전까지 이어진다. 모두 비우면 "이 달부터 예산 없음". `members` 는 공유 가계부의 현재 구성원만(개인 가계부 400 PERSONAL_BOOK_RESTRICTED, 구성원 아님 400 INVALID_REQUEST) |
+| ✅ | PUT | /books/{bookId}/budgets | 🛡(개인=본인) | 월 예산 일괄 저장 `{month, total, categories[], members[{userId, amount}]}` — 빠진 예산은 삭제, 이 달부터 다음에 정한 달 전까지 이어진다. 모두 비우면 "이 달부터 예산 없음". `members` 는 공유 가계부의 현재 구성원만(개인 가계부 400 PERSONAL_BOOK_RESTRICTED, 구성원 아님 400 INVALID_REQUEST). D-45: 상위 카테고리 예산 ≥ 세부 예산 합계, `total` ≥ 최상위 카테고리 예산 합계(넘으면 400 INVALID_REQUEST). 세부 예산이 있는데 상위를 비우면 세부 합계로, 카테고리 예산이 있는데 `total` 을 비우면 최상위 합계로 저장 |
 | ✅ | DELETE | /books/{bookId}/budgets?month= | 🛡 | 이 달에 직접 정한 예산을 지우고 이전 예산을 다시 이어받는다 (D-41) |
 | ✅ | POST | /books/{bookId}/budgets/copy?from=&to= | 🛡 | 전월 예산 복사(Q-03, from 달에 적용 중인 예산), 대상 월을 이미 직접 정했으면 409. D-41 이후 화면에서는 쓰지 않는다(예산이 자동으로 이어짐) |
 | ✅ | DELETE | /books/{bookId}/budgets/{budgetId} | 🛡 | 삭제 |
@@ -270,7 +270,7 @@
 | 9 | 거래 등록·수정 | `/books/:bookId/transactions/new`, `/:txId/edit` — 지출이면 고른 카테고리·이번 달 전체·내 예산의 남은 금액과 이 거래 후 금액 안내(넘어도 저장 가능, 수정 중인 거래는 빼고 계산, 공유 가계부의 나만 보기 거래는 예산에 안 들어간다고 안내, D-41) | POST/PUT /transactions, GET /categories, /payment-methods, /members, /budgets |
 | 10 | 거래 상세 | `/books/:bookId/transactions/:txId` | GET /transactions/{id} |
 | 11 | 통계 | `/books/:bookId/stats` — 카테고리(세부 항목)를 누르면 그 달·그 카테고리 거래 목록으로(공유 가계부는 스위치가 꺼져 있으면 함께 보기 거래만). 공유 가계부는 "내 나만 보기 포함" 스위치(이 기기에 기억, 홈 공유 카드와 같은 설정, D-42) | GET /stats/* |
-| 12 | 예산 | `/books/:bookId/budgets` — 이어받는 예산 안내, 월 전체·구성원별(공유)·카테고리 예산, 상위 예산 아래 세부 항목별 사용액(누르면 그 달 거래 목록), "이번 달부터 예산 없음"·"이 달 설정 지우기"(관리자) | GET/PUT/DELETE /budgets |
+| 12 | 예산 | `/books/:bookId/budgets` — 이어받는 예산 안내, 월 전체·구성원별(공유)·카테고리 예산, 상위 예산 아래 세부 항목별 사용액(누르면 그 달 거래 목록), 세부 예산·카테고리 예산 합계와 미지정 몫 안내, 입력 중 합계 초과면 저장 버튼 잠금(D-45), "이번 달부터 예산 없음"·"이 달 설정 지우기"(관리자) | GET/PUT/DELETE /budgets |
 | 13 | 정산 | `/books/:bookId/settlements`, `/:id` | /settlements/* |
 | 14 | 구성원 관리 | `/books/:bookId/members` | /members, /invitations |
 | + | 카테고리 관리 | `/books/:bookId/categories` — 지출/수입 탭, 추가(색)·세부 추가·수정·삭제, 기본 카테고리 숨기기·다시 보이기, "안 쓴 기본 카테고리 정리". 관리자(개인 가계부는 본인)만 변경, 구성원은 보기만 (D-40) | /categories, /categories/usage, /categories/hidden |

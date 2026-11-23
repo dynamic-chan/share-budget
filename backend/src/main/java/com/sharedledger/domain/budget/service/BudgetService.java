@@ -8,13 +8,11 @@ import java.time.YearMonth;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.Set;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
@@ -85,14 +83,16 @@ public class BudgetService {
         List<CategoryBudget> categories = request.categories() == null ? List.of() : request.categories();
         List<MemberBudget> members = request.members() == null ? List.of() : request.members();
 
-        Set<Long> seen = new HashSet<>();
         Map<Long, Category> categoryById = new HashMap<>();
+        Map<Long, BigDecimal> categoryAmounts = new LinkedHashMap<>();
         for (CategoryBudget cb : categories) {
-            if (!seen.add(cb.categoryId())) {
+            if (categoryAmounts.put(cb.categoryId(), requireWonOrZero(cb.amount())) != null) {
                 throw new BusinessException(ErrorCode.INVALID_REQUEST, "같은 카테고리 예산이 중복되었습니다.");
             }
             categoryById.put(cb.categoryId(), categoryService.requireUsable(bookId, cb.categoryId(), TransactionType.EXPENSE));
         }
+        BigDecimal total = linkAmounts(categoryById, categoryAmounts,
+                request.total() == null ? null : requireWonOrZero(request.total()));
         Map<Long, User> memberById = new HashMap<>();
         if (!members.isEmpty()) {
             BookAccessService.requireShared(admin.getBook());
@@ -115,12 +115,12 @@ public class BudgetService {
                 .collect(Collectors.toMap(b -> b.getMember().getId(), b -> b));
 
         // 월 전체 예산
-        upsert(currentTotal, request.total(), () -> Budget.of(admin.getBook(), month, null, null, userId));
+        upsert(currentTotal, total, () -> Budget.of(admin.getBook(), month, null, null, userId));
         // 카테고리 예산
-        for (CategoryBudget cb : categories) {
-            Category category = categoryById.get(cb.categoryId());
-            upsert(currentCategories.remove(cb.categoryId()), cb.amount(), () -> Budget.of(admin.getBook(), month, category, null, userId));
-        }
+        categoryAmounts.forEach((categoryId, amount) -> {
+            Category category = categoryById.get(categoryId);
+            upsert(currentCategories.remove(categoryId), amount, () -> Budget.of(admin.getBook(), month, category, null, userId));
+        });
         // 구성원별 예산
         for (MemberBudget mb : members) {
             User member = memberById.get(mb.userId());
@@ -209,6 +209,44 @@ public class BudgetService {
         budgetMonthRepository.findById(new BudgetMonth.Key(bookId, month.atDay(1))).ifPresentOrElse(
                 m -> m.touch(userId, now),
                 () -> budgetMonthRepository.save(BudgetMonth.of(bookId, month, userId, now)));
+    }
+
+    /**
+     * 상위 예산 = 세부 예산 합계 + 여유분, 월 전체 예산 = 최상위 카테고리 예산 합계 + 여유분 (D-45).
+     * 비워 둔 상위·전체는 합계로 채우고(categoryAmounts 에 상위를 더한다), 합계가 더 크면 거절한다.
+     *
+     * @return 저장할 월 전체 예산 (카테고리 예산이 없고 비워 두었으면 null)
+     */
+    private static BigDecimal linkAmounts(Map<Long, Category> categoryById, Map<Long, BigDecimal> categoryAmounts, BigDecimal total) {
+        Map<Long, BigDecimal> childSums = new LinkedHashMap<>();
+        for (Map.Entry<Long, BigDecimal> e : List.copyOf(categoryAmounts.entrySet())) {
+            Category c = categoryById.get(e.getKey());
+            if (c.isChild()) {
+                childSums.merge(c.getParent().getId(), e.getValue(), BigDecimal::add);
+                categoryById.putIfAbsent(c.getParent().getId(), c.getParent());
+            }
+        }
+        childSums.forEach((parentId, sum) -> {
+            BigDecimal parent = categoryAmounts.get(parentId);
+            if (parent == null) {
+                categoryAmounts.put(parentId, sum);
+            } else if (sum.compareTo(parent) > 0) {
+                throw new BusinessException(ErrorCode.INVALID_REQUEST, String.format(
+                        "%s 세부 예산 합계(%,d원)가 %s 예산(%,d원)보다 커요.",
+                        categoryById.get(parentId).getName(), sum.longValue(), categoryById.get(parentId).getName(), parent.longValue()));
+            }
+        });
+        BigDecimal topSum = categoryAmounts.entrySet().stream()
+                .filter(e -> !categoryById.get(e.getKey()).isChild())
+                .map(Map.Entry::getValue).reduce(BigDecimal.ZERO, BigDecimal::add);
+        if (total == null) {
+            return categoryAmounts.isEmpty() ? null : topSum;
+        }
+        if (topSum.compareTo(total) > 0) {
+            throw new BusinessException(ErrorCode.INVALID_REQUEST, String.format(
+                    "카테고리 예산 합계(%,d원)가 월 전체 예산(%,d원)보다 커요.", topSum.longValue(), total.longValue()));
+        }
+        return total;
     }
 
     private boolean isActiveMember(Long bookId, Long userId) {
