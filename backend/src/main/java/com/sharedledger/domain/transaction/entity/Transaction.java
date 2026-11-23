@@ -147,6 +147,16 @@ public class Transaction extends SoftDeletableEntity {
         this.memo = memo;
     }
 
+    /**
+     * 공개 범위만 바꾼다 (D-46 일괄 변경). 결제자·부담 방식도 그 공개 범위의 기본값으로 함께 바꾸고,
+     * 부담 내역은 호출자가 {@link #clearShares()} → flush → {@link #addShare} 로 다시 채운다.
+     */
+    public void changeVisibility(Visibility visibility, User payer, ShareType shareType) {
+        this.visibility = visibility;
+        this.payer = payer;
+        this.shareType = type == TransactionType.EXPENSE ? shareType : null;
+    }
+
     public List<TransactionShare> getShares() {
         return Collections.unmodifiableList(shares);
     }

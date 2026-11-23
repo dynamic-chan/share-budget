@@ -9,6 +9,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
+import java.util.TreeSet;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
@@ -39,6 +41,8 @@ import com.sharedledger.domain.transaction.dto.TransactionDtos.SearchCondition;
 import com.sharedledger.domain.transaction.dto.TransactionDtos.SummaryResponse;
 import com.sharedledger.domain.transaction.dto.TransactionDtos.TransactionListItem;
 import com.sharedledger.domain.transaction.dto.TransactionDtos.TransactionResponse;
+import com.sharedledger.domain.transaction.dto.TransactionDtos.VisibilityChangeRequest;
+import com.sharedledger.domain.transaction.dto.TransactionDtos.VisibilityChangeResponse;
 import com.sharedledger.domain.transaction.entity.ShareType;
 import com.sharedledger.domain.transaction.entity.Transaction;
 import com.sharedledger.domain.transaction.entity.TransactionType;
@@ -180,6 +184,56 @@ public class TransactionService {
 
         audit(userId, bookId, "TRANSACTION_UPDATED", tx);
         return TransactionResponse.of(tx, canEdit(tx, me));
+    }
+
+    /**
+     * 공개 범위 일괄 변경 (D-46). 공유 가계부에서 내가 쓴, 정산에 묶이지 않은 거래만 바꿀 수 있고
+     * 하나라도 조건에 맞지 않으면 아무것도 바꾸지 않는다. 남의 나만 보기 거래·없는 거래는 404 (존재 비노출).
+     * 함께 보기 지출 = 결제자 나 + 활성 구성원 전원 1/N (한 건 입력 기본값과 같음), 나만 보기 = 결제자·부담자 나.
+     */
+    @Transactional
+    public VisibilityChangeResponse changeVisibility(Long bookId, Long userId, VisibilityChangeRequest request) {
+        BookMember me = bookAccessService.requireMember(bookId, userId);
+        BookAccessService.requireShared(me.getBook());
+
+        Set<Long> ids = new TreeSet<>(request.transactionIds());
+        List<Transaction> found = transactionRepository.findVisibleForUpdate(bookId, ids, userId);
+        if (found.size() != ids.size()) {
+            throw new BusinessException(ErrorCode.TRANSACTION_NOT_FOUND);
+        }
+        for (Transaction tx : found) {
+            if (!tx.getAuthor().getId().equals(userId)) {
+                throw new BusinessException(ErrorCode.FORBIDDEN, "공개 범위는 작성자만 바꿀 수 있습니다.");
+            }
+            if (tx.isLocked()) {
+                throw new BusinessException(ErrorCode.TRANSACTION_LOCKED_BY_SETTLEMENT);
+            }
+        }
+
+        Visibility target = request.visibility();
+        List<Transaction> changing = found.stream().filter(tx -> tx.getVisibility() != target).toList();
+        if (changing.isEmpty()) {
+            return new VisibilityChangeResponse(0, found.size());
+        }
+
+        User author = changing.getFirst().getAuthor();
+        Map<Long, User> users = target == Visibility.BOOK ? participantsLoader(bookId).get() : Map.of(userId, author);
+        List<ShareInput> inputs = users.keySet().stream().map(ShareInput::of).toList();
+
+        changing.forEach(tx -> {
+            tx.changeVisibility(target, author, ShareType.EQUAL);
+            tx.clearShares();
+        });
+        transactionRepository.flush(); // 같은 부담자를 다시 넣기 전에 DELETE 를 먼저 반영 (uk_tx_shares_tx_user)
+        for (Transaction tx : changing) {
+            if (tx.getType() == TransactionType.EXPENSE) {
+                ShareCalculator.calculate(tx.getAmount(), ShareType.EQUAL, userId, inputs)
+                        .forEach(r -> tx.addShare(users.get(r.userId()), r.ratio(), r.amount()));
+            }
+            audit(userId, bookId, "TRANSACTION_UPDATED", tx);
+        }
+        transactionRepository.flush();
+        return new VisibilityChangeResponse(changing.size(), found.size() - changing.size());
     }
 
     @Transactional

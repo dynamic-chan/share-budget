@@ -1,4 +1,4 @@
-import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
+import { useInfiniteQuery, useMutation, useQuery } from '@tanstack/react-query'
 import { useMemo, useState, type FormEvent } from 'react'
 import { useSearchParams } from 'react-router'
 import { toApiError } from '@/api/client'
@@ -7,12 +7,14 @@ import { PageHeader } from '@/components/layout/PageHeader'
 import { Amount } from '@/components/ui/Amount'
 import { Button, ButtonLink } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
+import { FormAlert } from '@/components/ui/FormAlert'
 import { Icon } from '@/components/ui/Icon'
 import { MonthNavigator } from '@/components/ui/MonthNavigator'
 import { SegmentedControl } from '@/components/ui/SegmentedControl'
 import { EmptyState, ErrorState, LoadingState } from '@/components/ui/StateViews'
 import { useScopedBook } from '@/features/books/hooks'
-import { useCalendar, useCategories, useMembers } from '@/features/transactions/hooks'
+import { useCalendar, useCategories, useInvalidateTransactions, useMembers } from '@/features/transactions/hooks'
 import { TransactionRow } from '@/features/transactions/TransactionRow'
 import { formatDay, isValidMonth, monthRange, thisMonth } from '@/lib/date'
 import { queryKeys } from '@/lib/queryKeys'
@@ -24,6 +26,16 @@ const TYPE_OPTIONS = [
   { value: 'EXPENSE', label: '지출' },
   { value: 'INCOME', label: '수입' },
 ] as const
+
+/** 공개 범위 일괄 변경 한도 (서버와 같음, D-46) */
+const MAX_BULK = 100
+
+/** 여러 건 고르기에서 고를 수 없는 이유 — 공개 범위는 작성자만, 정산에 묶인 거래는 잠김 */
+function lockReason(item: TransactionListItem): string | undefined {
+  if (!item.mine) return '다른 구성원이 쓴 거래는 공개 범위를 바꿀 수 없어요'
+  if (item.locked) return '정산에 포함된 거래는 바꿀 수 없어요'
+  return undefined
+}
 
 /** 거래 목록 (/books/:bookId/transactions?month=YYYY-MM) — 필터 상태는 URL 에 둔다 */
 export function TransactionListPage() {
@@ -73,6 +85,43 @@ export function TransactionListPage() {
   const groups = groupByDate(items)
   const dayTotals = new Map(calendar.data?.days.map((d) => [d.date, d]) ?? [])
 
+  // 여러 건 고르기 (D-46): 공유 가계부에서 내가 쓴 미정산 거래의 공개 범위를 한꺼번에 바꾼다
+  const [selecting, setSelecting] = useState(false)
+  const [picked, setPicked] = useState<Set<number>>(() => new Set())
+  const [confirming, setConfirming] = useState<Visibility | null>(null)
+  const [notice, setNotice] = useState<string | null>(null)
+  const invalidate = useInvalidateTransactions(book.id)
+  const eligible = items.filter((i) => !lockReason(i))
+  // 필터를 바꿔 목록에서 사라진 거래는 보내지 않는다
+  const selectedIds = eligible.filter((i) => picked.has(i.id)).map((i) => i.id)
+  const allPicked = eligible.length > 0 && selectedIds.length === eligible.length
+  const stopSelecting = () => {
+    setSelecting(false)
+    setPicked(new Set())
+  }
+  const toggle = (id: number) =>
+    setPicked((prev) => {
+      const next = new Set(prev)
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
+      return next
+    })
+  const change = useMutation({
+    mutationFn: (target: Visibility) => transactionsApi.changeVisibility(book.id, selectedIds, target),
+    onSuccess: async (result, target) => {
+      await invalidate()
+      const label = target === 'BOOK' ? '함께 보기' : '나만 보기'
+      setNotice(
+        `${result.changed}건을 ${label}로 바꿨어요.` +
+          (result.unchanged > 0 ? ` ${result.unchanged}건은 이미 ${label}였어요.` : ''),
+      )
+      setConfirming(null)
+      stopSelecting()
+    },
+    // 그사이 정산·삭제된 거래가 있을 수 있으니 목록을 새로 받는다
+    onError: () => void invalidate(),
+  })
+
   return (
     <>
       <PageHeader
@@ -117,6 +166,33 @@ export function TransactionListPage() {
         onChange={update}
       />
 
+      {shared && items.length > 0 && (
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
+          <p className="text-xs text-ink-subtle">
+            {selecting ? '내가 쓴 거래만 고를 수 있어요 (정산에 포함된 거래 제외).' : '여러 거래의 공개 범위를 한꺼번에 바꿀 수 있어요.'}
+          </p>
+          {selecting ? (
+            <Button variant="ghost" onClick={stopSelecting}>고르기 끝</Button>
+          ) : (
+            <Button
+              variant="secondary"
+              onClick={() => {
+                setNotice(null)
+                setSelecting(true)
+              }}
+              disabled={eligible.length === 0}
+            >
+              <Icon name="check" size={18} />여러 건 고르기
+            </Button>
+          )}
+        </div>
+      )}
+      {notice && (
+        <div className="mt-3">
+          <FormAlert tone="info">{notice}</FormAlert>
+        </div>
+      )}
+
       <Card className="mt-4 p-3 sm:p-4">
         {list.isPending && <LoadingState lines={5} />}
         {list.isError && <ErrorState message={toApiError(list.error).message} onRetry={() => void list.refetch()} />}
@@ -146,7 +222,17 @@ export function TransactionListPage() {
                 )}
               </header>
               {rows.map((item) => (
-                <TransactionRow key={item.id} bookId={book.id} item={item} shared={shared} />
+                <TransactionRow
+                  key={item.id}
+                  bookId={book.id}
+                  item={item}
+                  shared={shared}
+                  select={
+                    selecting
+                      ? { checked: picked.has(item.id) && !lockReason(item), disabledReason: lockReason(item), onToggle: () => toggle(item.id) }
+                      : undefined
+                  }
+                />
               ))}
             </section>
           )
@@ -160,6 +246,62 @@ export function TransactionListPage() {
           </div>
         )}
       </Card>
+
+      {selecting && (
+        <div className="sticky bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-10 mt-4 lg:bottom-4">
+          <div className="space-y-3 rounded-card bg-surface p-3 shadow-card ring-1 ring-line">
+            <div className="flex items-center justify-between gap-3">
+              <label className="flex min-h-11 items-center gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  checked={allPicked}
+                  onChange={(e) => setPicked(e.target.checked ? new Set(eligible.map((i) => i.id)) : new Set())}
+                  className="size-5 accent-accent"
+                />
+                내 거래 모두 선택
+              </label>
+              <p className="text-sm font-semibold" aria-live="polite">
+                {selectedIds.length > MAX_BULK ? `한 번에 ${MAX_BULK}건까지` : `${selectedIds.length}건 선택`}
+              </p>
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <Button
+                variant="secondary"
+                onClick={() => setConfirming('PRIVATE')}
+                disabled={selectedIds.length === 0 || selectedIds.length > MAX_BULK}
+              >
+                나만 보기로
+              </Button>
+              <Button
+                onClick={() => setConfirming('BOOK')}
+                disabled={selectedIds.length === 0 || selectedIds.length > MAX_BULK}
+              >
+                함께 보기로
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      <ConfirmDialog
+        open={confirming != null}
+        tone="primary"
+        title={confirming === 'BOOK' ? `${selectedIds.length}건을 함께 보기로` : `${selectedIds.length}건을 나만 보기로`}
+        description={
+          confirming === 'BOOK'
+            ? '다른 구성원도 볼 수 있고 홈·통계·예산·정산에 들어가요. 지출은 결제자를 나로, 구성원 모두 똑같이 나눠 내는 것으로 정해요. 나눠 낼 몫은 거래마다 수정에서 바꿀 수 있어요.'
+            : '다른 구성원의 목록·홈·통계·정산에서 빠져요. 다른 사람이 결제한 거래도 결제자와 부담자가 나로 바뀌어요.'
+        }
+        confirmLabel="바꾸기"
+        pending={change.isPending}
+        onConfirm={() => confirming && change.mutate(confirming)}
+        onClose={() => {
+          setConfirming(null)
+          change.reset()
+        }}
+      >
+        {change.error && <FormAlert>{toApiError(change.error).message}</FormAlert>}
+      </ConfirmDialog>
     </>
   )
 }

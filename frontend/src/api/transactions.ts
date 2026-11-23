@@ -158,6 +158,13 @@ export const transactionsApi = {
   update: (bookId: number, id: number, body: SaveTransactionBody) =>
     request<Transaction>({ method: 'PUT', url: `${base(bookId)}/transactions/${id}`, data: body }),
   remove: (bookId: number, id: number) => request<null>({ method: 'DELETE', url: `${base(bookId)}/transactions/${id}` }),
+  /** 공개 범위 일괄 변경 (D-46, 공유 가계부·내가 쓴 미정산 거래만, 최대 100건) */
+  changeVisibility: (bookId: number, transactionIds: number[], visibility: Visibility) =>
+    request<{ changed: number; unchanged: number }>({
+      method: 'PATCH',
+      url: `${base(bookId)}/transactions/visibility`,
+      data: { transactionIds, visibility },
+    }),
   calendar: (bookId: number, month: string) =>
     request<CalendarData>({ method: 'GET', url: `${base(bookId)}/calendar`, params: { month } }),
 }
