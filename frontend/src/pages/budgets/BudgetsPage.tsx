@@ -136,6 +136,7 @@ function BudgetView({ book, month, data, onEdit }: { book: Book; month: string; 
         <div className="space-y-4">
           <Card title="월 전체 예산">
             {data.total ? <BudgetBar label="전체" item={data.total} large /> : <p className="text-sm text-ink-muted">월 전체 예산 없음 · 이번 달 지출 {formatAmount(data.totalSpent)}</p>}
+            {data.total && <SplitNote label="카테고리 예산 합계" sum={sumAmounts(data.categories.filter((c) => c.parentId == null))} whole={data.total.amount} restLabel="카테고리 미지정 몫" />}
           </Card>
           {data.members.length > 0 && <MemberBudgets book={book} items={data.members} />}
         </div>
@@ -198,8 +199,9 @@ function CategoryBudgets({ book, month, items }: { book: Book; month: string; it
             return (
               <li key={c.budgetId}>
                 <BudgetBar label={c.categoryName ?? ''} item={c} href={txHref(c.categoryId!)} />
+                {nested.length > 0 && <SplitNote label="세부 예산 합계" sum={sumAmounts(nested)} whole={c.amount} restLabel="세부 미지정 몫" />}
                 {count > 0 && (
-                  <details className="group mt-2">
+                  <details className="group mt-2" open={nested.length > 0}>
                     <summary className="inline-flex h-8 cursor-pointer list-none items-center gap-1 rounded-lg px-1 text-xs font-medium text-ink-muted hover:text-ink [&::-webkit-details-marker]:hidden">
                       <span className="transition-transform group-open:rotate-90" aria-hidden="true">›</span>
                       세부 항목별 {count}개
@@ -230,6 +232,18 @@ function CategoryBudgets({ book, month, items }: { book: Book; month: string; it
         </ul>
       )}
     </Card>
+  )
+}
+
+const sumAmounts = (items: BudgetItem[]) => items.reduce((acc, i) => acc + i.amount, 0)
+
+/** 상위(전체) 예산 = 하위 예산 합계 + 여유분 (D-45) */
+function SplitNote({ label, sum, whole, restLabel }: { label: string; sum: number; whole: number; restLabel: string }) {
+  if (sum <= 0) return null
+  return (
+    <p className="mt-1 text-xs tabular-nums text-ink-muted">
+      {label} {formatAmount(sum)}{whole > sum ? ` · ${restLabel} ${formatAmount(whole - sum)}` : ''}
+    </p>
   )
 }
 
@@ -346,12 +360,27 @@ function BudgetEditor({ book, month, data, onDone }: { book: Book; month: string
     .filter((n) => !n.hidden || values.has(n.id) || n.children.length > 0)
   const setCategory = (id: number) => (v: string) => setValues((prev) => setOrDelete(prev, id, v))
 
+  // 상위 = 세부 합계 + 여유분, 월 전체 = 카테고리 합계 + 여유분 (D-45). 비우면 합계로 정해진다
+  const amountOf = (id: number) => parseWon(values.get(id) ?? '')
+  const links = new Map(tree.map((n) => {
+    const childSum = n.children.reduce((acc, c) => acc + (amountOf(c.id) ?? 0), 0)
+    const own = amountOf(n.id)
+    return [n.id, { childSum, own, effective: own ?? (childSum > 0 ? childSum : null) }]
+  }))
+  const topSum = [...links.values()].reduce((acc, l) => acc + (l.effective ?? 0), 0)
+  const totalValue = parseWon(total)
+  const overParents = tree.filter((n) => { const l = links.get(n.id)!; return l.own != null && l.childSum > l.own })
+  const overTotal = totalValue != null && topSum > totalValue
+  const invalid = overParents.length > 0 || overTotal
+
   return (
     <form onSubmit={onSubmit}>
       <Card title={`${formatMonth(month)}부터 적용할 예산`}>
         <p className="-mt-1 mb-5 text-xs text-ink-muted">다음에 예산을 바꾸는 달 전까지 매달 이어져요. 비워 둔 칸은 예산을 정하지 않아요.</p>
         {save.error && <div className="mb-4"><FormAlert>{toApiError(save.error).message}</FormAlert></div>}
-        <MoneyInput label="월 전체 예산" value={total} onChange={(v) => setTotal(won(v))} />
+        <MoneyInput label="월 전체 예산" value={total} onChange={(v) => setTotal(won(v))}
+          placeholder={topSum > 0 ? topSum.toLocaleString('ko-KR') : undefined} />
+        <LinkNote sum={topSum} own={totalValue} sumLabel="카테고리 예산 합계" restLabel="카테고리 미지정 몫" ownLabel="월 전체 예산" />
 
         {shared && (
           <EditorSection title="구성원별 예산" note="각자 부담한 금액 기준">
@@ -370,18 +399,22 @@ function BudgetEditor({ book, month, data, onDone }: { book: Book; month: string
           </EditorSection>
         )}
 
-        <EditorSection title="카테고리 예산" note="상위 카테고리 예산은 세부 항목 지출까지 포함">
+        <EditorSection title="카테고리 예산" note="상위 예산은 세부 예산 합계 이상, 세부 항목 지출까지 포함">
           {categories.isPending && <LoadingState lines={3} />}
           {categories.isError && <ErrorState message={toApiError(categories.error).message} onRetry={() => void categories.refetch()} />}
           <ul className="space-y-4">
             {tree.map((n) => (
               <li key={n.id}>
-                <MoneyInput label={n.name} value={values.get(n.id) ?? ''} onChange={setCategory(n.id)} />
+                <MoneyInput label={n.name} value={values.get(n.id) ?? ''} onChange={setCategory(n.id)}
+                  placeholder={links.get(n.id)!.childSum > 0 ? links.get(n.id)!.childSum.toLocaleString('ko-KR') : undefined} />
                 {n.children.length > 0 && (
-                  <div className="mt-3 ml-3 grid gap-3 border-l border-line pl-3 sm:grid-cols-2">
-                    {n.children.map((c) => (
-                      <MoneyInput key={c.id} label={c.name} small value={values.get(c.id) ?? ''} onChange={setCategory(c.id)} />
-                    ))}
+                  <div className="mt-3 ml-3 border-l border-line pl-3">
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      {n.children.map((c) => (
+                        <MoneyInput key={c.id} label={c.name} small value={values.get(c.id) ?? ''} onChange={setCategory(c.id)} />
+                      ))}
+                    </div>
+                    <LinkNote sum={links.get(n.id)!.childSum} own={links.get(n.id)!.own} sumLabel="세부 예산 합계" restLabel="세부 미지정 몫" ownLabel={`${n.name} 예산`} />
                   </div>
                 )}
               </li>
@@ -391,10 +424,30 @@ function BudgetEditor({ book, month, data, onDone }: { book: Book; month: string
 
         <div className="mt-6 flex justify-end gap-2">
           <Button variant="ghost" onClick={onDone}>취소</Button>
-          <Button type="submit" disabled={save.isPending || (shared && members.isPending)}>{save.isPending ? '저장 중…' : '저장'}</Button>
+          <Button type="submit" disabled={save.isPending || invalid || (shared && members.isPending)}>{save.isPending ? '저장 중…' : '저장'}</Button>
         </div>
       </Card>
     </form>
+  )
+}
+
+/** 입력 중 합계 안내: 비우면 합계로, 크게 정하면 여유분, 합계가 더 크면 저장 불가 (D-45) */
+function LinkNote({ sum, own, sumLabel, restLabel, ownLabel }: { sum: number; own: number | null; sumLabel: string; restLabel: string; ownLabel: string }) {
+  if (sum <= 0) return null
+  if (own == null) {
+    return <p className="mt-2 text-xs tabular-nums text-ink-muted">비워 두면 {sumLabel} {formatAmount(sum)}으로 정해요.</p>
+  }
+  if (sum > own) {
+    return (
+      <p role="alert" className="mt-2 text-xs font-semibold tabular-nums text-expense">
+        {sumLabel} {formatAmount(sum)}이 {ownLabel}보다 {formatAmount(sum - own)} 커요. 저장하려면 맞춰 주세요.
+      </p>
+    )
+  }
+  return (
+    <p className="mt-2 text-xs tabular-nums text-ink-muted">
+      {sumLabel} {formatAmount(sum)}{own > sum ? ` · ${restLabel} ${formatAmount(own - sum)}` : ''}
+    </p>
   )
 }
 
@@ -407,7 +460,9 @@ function EditorSection({ title, note, children }: { title: string; note: string;
   )
 }
 
-function MoneyInput({ label, value, onChange, small }: { label: string; value: string; onChange: (v: string) => void; small?: boolean }) {
+function MoneyInput({ label, value, onChange, small, placeholder }: {
+  label: string; value: string; onChange: (v: string) => void; small?: boolean; placeholder?: string
+}) {
   return (
     <label className="block text-sm">
       <span className={cn('mb-1.5 block', small ? 'text-ink-muted' : 'font-medium')}>{label}</span>
@@ -416,7 +471,7 @@ function MoneyInput({ label, value, onChange, small }: { label: string; value: s
           inputMode="numeric"
           value={value}
           onChange={(e) => onChange(e.target.value)}
-          placeholder="0"
+          placeholder={placeholder ?? '0'}
           className="h-11 w-full bg-transparent text-right text-base tabular-nums outline-none sm:text-sm"
         />
         <span className="ml-1.5 text-ink-muted">원</span>

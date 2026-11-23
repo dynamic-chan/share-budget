@@ -64,8 +64,9 @@ class BudgetAndSettlementIntegrationTest {
 
         @Test
         void 사용액은_공유_지출만_계산하고_초과_여부를_알려준다() throws Exception {
+            // 카테고리 예산 합계는 월 전체 예산을 넘을 수 없다 (D-45)
             api.put(a, base + "/budgets", Map.of("month", "2026-11", "total", 35_000,
-                            "categories", List.of(Map.of("categoryId", food, "amount", 50_000))))
+                            "categories", List.of(Map.of("categoryId", food, "amount", 35_000))))
                     .andExpect(status().isOk());
 
             api.get(b, base + "/budgets?month=2026-11")

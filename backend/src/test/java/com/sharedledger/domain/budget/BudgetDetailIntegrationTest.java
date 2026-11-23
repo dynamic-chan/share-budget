@@ -1,6 +1,7 @@
 package com.sharedledger.domain.budget;
 
 import static org.hamcrest.Matchers.contains;
+import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.hamcrest.Matchers.empty;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.nullValue;
@@ -176,6 +177,48 @@ class BudgetDetailIntegrationTest {
                 .andExpect(jsonPath("$.data.categories[1].exceeded").value(true))
                 .andExpect(jsonPath("$.data.categories[1].breakdown", empty()))
                 .andExpect(jsonPath("$.data.categories[2].breakdown", empty()));
+    }
+
+    @Test
+    void 상위_예산은_세부_합계_이상이고_비우면_합계로_채운다() throws Exception {
+        // D-45: 상위 = 세부 합계 + 여유분, 월 전체 = 최상위 카테고리 합계 + 여유분
+        String cats = "/api/v1/books/" + bookId + "/categories";
+        Long eatOut = TestApi.longValue(api.post(a, cats, Map.of("type", "EXPENSE", "name", "외식", "parentId", food))
+                .andExpect(status().isCreated()).andReturn(), "$.data.id");
+        Long delivery = TestApi.longValue(api.post(a, cats, Map.of("type", "EXPENSE", "name", "배달", "parentId", food))
+                .andExpect(status().isCreated()).andReturn(), "$.data.id");
+        Long transit = systemId("교통");
+
+        // 상위·전체를 비우면 합계로
+        api.put(a, budgets, Map.of("month", "2026-11", "categories", List.of(
+                        Map.of("categoryId", eatOut, "amount", 30_000), Map.of("categoryId", delivery, "amount", 20_000),
+                        Map.of("categoryId", transit, "amount", 10_000))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.categories[*].categoryName").value(containsInAnyOrder("식비", "식비 › 외식", "식비 › 배달", "교통")))
+                .andExpect(jsonPath("$.data.categories[0].categoryName").value("식비"))
+                .andExpect(jsonPath("$.data.categories[0].amount").value(50000))
+                .andExpect(jsonPath("$.data.total.amount").value(60000));
+
+        // 상위를 더 크게 = 여유분은 세부 미지정 몫
+        api.put(a, budgets, Map.of("month", "2026-11", "total", 200_000, "categories", List.of(
+                        Map.of("categoryId", food, "amount", 80_000), Map.of("categoryId", eatOut, "amount", 30_000))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.categories[0].amount").value(80000))
+                .andExpect(jsonPath("$.data.total.amount").value(200000));
+
+        // 세부 합계가 상위보다 크거나, 카테고리 합계가 월 전체보다 크면 저장하지 않는다
+        api.put(a, budgets, Map.of("month", "2026-11", "categories", List.of(
+                        Map.of("categoryId", food, "amount", 40_000),
+                        Map.of("categoryId", eatOut, "amount", 30_000), Map.of("categoryId", delivery, "amount", 20_000))))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error.code").value("INVALID_REQUEST"));
+        api.put(a, budgets, Map.of("month", "2026-11", "total", 50_000, "categories", List.of(
+                        Map.of("categoryId", eatOut, "amount", 30_000), Map.of("categoryId", transit, "amount", 30_000))))
+                .andExpect(status().isBadRequest());
+        // 거절된 요청은 아무것도 바꾸지 않는다
+        api.get(b, budgets + "?month=2026-11")
+                .andExpect(jsonPath("$.data.total.amount").value(200000))
+                .andExpect(jsonPath("$.data.categories[0].amount").value(80000));
     }
 
     // ------------------------------------------------------------------ helpers
