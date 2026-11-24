@@ -4,6 +4,7 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.sharedledger.domain.auth.service.EmailVerificationPolicy;
 import com.sharedledger.domain.book.entity.Book;
 import com.sharedledger.domain.book.entity.BookType;
 import com.sharedledger.domain.book.repository.BookRepository;
@@ -24,6 +25,7 @@ public class UserReader {
     private final UserRepository userRepository;
     private final BookRepository bookRepository;
     private final TransactionRepository transactionRepository;
+    private final EmailVerificationPolicy emailVerificationPolicy;
 
     /**
      * 토큰은 유효하지만 탈퇴한 사용자면 401 로 응답해 프론트가 로그아웃하도록 한다.
@@ -50,6 +52,7 @@ public class UserReader {
 
     @Transactional(readOnly = true)
     public UserResponse toResponse(User user) {
-        return UserResponse.of(user, personalBookId(user.getId()), lastUsedBookId(user.getId()));
+        return UserResponse.of(user, personalBookId(user.getId()), lastUsedBookId(user.getId()),
+                emailVerificationPolicy.isSatisfiedBy(user));
     }
 }

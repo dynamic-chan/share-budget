@@ -36,6 +36,8 @@ export const router = createBrowserRouter([
       { path: '/oauth/result', lazy: page(() => import('@/pages/auth/OAuthResultPage'), (m) => m.OAuthResultPage) },
       // 로그인 여부와 관계없이 열리는 화면: 비밀번호 재설정 링크(D-31), 약관·처리방침(D-32)
       { path: '/reset-password', lazy: page(() => import('@/pages/auth/ResetPasswordPage'), (m) => m.ResetPasswordPage) },
+      // 가입 이메일 인증 링크 (D-50)
+      { path: '/verify-email', lazy: page(() => import('@/pages/auth/VerifyEmailPage'), (m) => m.VerifyEmailPage) },
       { path: '/terms', lazy: page(() => import('@/pages/legal/LegalPages'), (m) => m.TermsPage) },
       { path: '/privacy', lazy: page(() => import('@/pages/legal/LegalPages'), (m) => m.PrivacyPage) },
       {

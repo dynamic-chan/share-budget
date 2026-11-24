@@ -8,13 +8,14 @@ import { AuthLayout } from '@/components/layout/AuthLayout'
 import { Button } from '@/components/ui/Button'
 import { FormAlert } from '@/components/ui/FormAlert'
 import { TextField } from '@/components/ui/TextField'
+import { AGE_REQUIRED_MESSAGE, AgeCheck } from '@/features/auth/AgeCheck'
 import { SocialLoginButtons } from '@/features/auth/SocialLoginButtons'
 import { rememberLoginMethod } from '@/lib/lastLogin'
 import { compactErrors, PASSWORD_HINT, validateEmail, validateNickname, validatePassword } from '@/lib/validation'
 
 type Field = 'email' | 'nickname' | 'password' | 'passwordConfirm'
-/** 입력칸 + 약관 동의 체크 */
-type ErrorField = Field | 'agreedToTerms'
+/** 입력칸 + 약관 동의·만 14세 확인 체크 */
+type ErrorField = Field | 'agreedToTerms' | 'atLeast14'
 type EmailCheck = 'idle' | 'checking' | 'available' | 'taken'
 
 export function SignupPage() {
@@ -23,6 +24,7 @@ export function SignupPage() {
   const [errors, setErrors] = useState<Partial<Record<ErrorField, string>>>({})
   const [emailCheck, setEmailCheck] = useState<EmailCheck>('idle')
   const [agreed, setAgreed] = useState(false)
+  const [atLeast14, setAtLeast14] = useState(false)
 
   // 가입하면 바로 로그인 상태가 되고 GuestOnly 가 홈(또는 redirect)으로 이동시킨다
   const signup = useMutation({
@@ -69,10 +71,17 @@ export function SignupPage() {
       password: validatePassword(form.password),
       passwordConfirm: form.password !== form.passwordConfirm ? '비밀번호가 일치하지 않습니다.' : undefined,
       agreedToTerms: agreed ? undefined : '이용약관과 개인정보 수집·이용에 동의해 주세요.',
+      atLeast14: atLeast14 ? undefined : AGE_REQUIRED_MESSAGE,
     })
     setErrors(next)
     if (Object.keys(next).length === 0) {
-      signup.mutate({ email: form.email.trim(), nickname: form.nickname.trim(), password: form.password, agreedToTerms: true })
+      signup.mutate({
+        email: form.email.trim(),
+        nickname: form.nickname.trim(),
+        password: form.password,
+        agreedToTerms: true,
+        atLeast14: true,
+      })
     }
   }
 
@@ -164,6 +173,14 @@ export function SignupPage() {
             <p id="agree-error" className="mt-1.5 text-sm text-expense">{errors.agreedToTerms}</p>
           )}
         </div>
+        <AgeCheck
+          checked={atLeast14}
+          error={errors.atLeast14}
+          onChange={(checked) => {
+            setAtLeast14(checked)
+            setErrors((prev) => ({ ...prev, atLeast14: undefined }))
+          }}
+        />
 
         <Button type="submit" size="lg" fullWidth disabled={signup.isPending} className="mt-2">
           {signup.isPending ? '가입하는 중…' : '가입하기'}

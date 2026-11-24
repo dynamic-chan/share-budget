@@ -25,6 +25,10 @@ public record SignupRequest(
 
         /** 이용약관·개인정보 수집·이용 동의 (필수, D-32). 값이 없으면 false 로 보고 거절한다 */
         @AssertTrue(message = "이용약관과 개인정보 수집·이용에 동의해 주세요.")
-        boolean agreedToTerms
+        boolean agreedToTerms,
+
+        /** 만 14세 이상 확인 (필수, D-51). 만 14세 미만은 가입할 수 없다 */
+        @AssertTrue(message = "만 14세 이상만 가입할 수 있어요.")
+        boolean atLeast14
 ) {
 }

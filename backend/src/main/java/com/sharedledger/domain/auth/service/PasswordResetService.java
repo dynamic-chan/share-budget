@@ -15,6 +15,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.sharedledger.domain.audit.service.AuditLogService;
 import com.sharedledger.domain.auth.entity.PasswordResetToken;
+import com.sharedledger.domain.auth.oauth.service.SocialAccountService;
 import com.sharedledger.domain.auth.entity.RevokeReason;
 import com.sharedledger.domain.auth.repository.PasswordResetTokenRepository;
 import com.sharedledger.domain.auth.service.PasswordResetMailer.PasswordResetRequested;
@@ -47,6 +48,8 @@ public class PasswordResetService {
     private final PasswordEncoder passwordEncoder;
     private final AuditLogService auditLogService;
     private final ApplicationEventPublisher events;
+    private final EmailVerificationService emailVerificationService;
+    private final SocialAccountService socialAccountService;
     private final PasswordResetProperties properties;
     private final Clock clock;
     private final SecureRandom secureRandom = new SecureRandom();
@@ -88,8 +91,15 @@ public class PasswordResetService {
         user.changePasswordHash(passwordEncoder.encode(newPassword));
         auditLogService.record(user.getId(), null, "PASSWORD_RESET", "USER", user.getId(), Map.of());
         String email = user.getEmail();
+        boolean reclaimed = !user.isEmailVerified();
 
         // 아래 벌크 UPDATE 들은 먼저 변경 내용을 flush 한다 (flushAutomatically)
+        // 메일로 받은 링크이므로 메일함 주인이다 (D-50). 인증 전 계정이었다면 그동안 붙은 소셜 로그인은 끊는다
+        // — 남의 이메일로 먼저 가입해 둔 사람이 소셜 로그인으로 계속 들어오지 못하게
+        emailVerificationService.verifiedByMailLink(user);
+        if (reclaimed) {
+            socialAccountService.removeAllAfterEmailReclaim(user.getId());
+        }
         tokenRepository.invalidateAllByUserId(user.getId(), now);
         refreshTokenService.revokeAllForUser(user.getId(), RevokeReason.PASSWORD_CHANGED);
         loginAttemptService.clearAfterPasswordReset(email, client.ipAddress());

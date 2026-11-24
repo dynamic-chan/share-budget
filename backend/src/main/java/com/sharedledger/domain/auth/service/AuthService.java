@@ -30,13 +30,14 @@ public class AuthService {
     private final SessionIssuer sessionIssuer;
     private final Clock clock;
     private final LoginAttemptService loginAttemptService;
+    private final EmailVerificationService emailVerificationService;
 
     /** 존재하지 않는 이메일로 로그인해도 BCrypt 비교 시간을 같게 만들어 가입 여부를 숨긴다. */
     private final String dummyPasswordHash;
 
     public AuthService(UserRepository userRepository, AccountRegistrar accountRegistrar, PasswordEncoder passwordEncoder,
                        RefreshTokenService refreshTokenService, SessionIssuer sessionIssuer, Clock clock,
-                       LoginAttemptService loginAttemptService) {
+                       LoginAttemptService loginAttemptService, EmailVerificationService emailVerificationService) {
         this.userRepository = userRepository;
         this.accountRegistrar = accountRegistrar;
         this.passwordEncoder = passwordEncoder;
@@ -44,12 +45,13 @@ public class AuthService {
         this.sessionIssuer = sessionIssuer;
         this.clock = clock;
         this.loginAttemptService = loginAttemptService;
+        this.emailVerificationService = emailVerificationService;
         this.dummyPasswordHash = passwordEncoder.encode("timing-equalizer-not-a-real-password");
     }
 
     /**
      * 회원가입 = 사용자 + 개인 가계부(원본 4-1) + 개인 가계부 ADMIN 구성원 + 기본 설정을 한 트랜잭션으로 만든다 ({@link AccountRegistrar}).
-     * 가입 후 바로 로그인 상태가 되도록 세션을 발급한다.
+     * 가입 후 바로 로그인 상태가 되도록 세션을 발급하고, 이메일 인증 메일을 보낸다 (D-50 — 인증 전에는 인증 화면만 쓸 수 있다).
      */
     @Transactional
     public AuthSession signup(SignupRequest request, ClientInfo client) {
@@ -60,6 +62,7 @@ public class AuthService {
 
         User user = User.create(email, passwordEncoder.encode(request.password()), request.nickname().trim());
         accountRegistrar.register(user, Map.of());
+        emailVerificationService.startForNewUser(user, client);
         return sessionIssuer.start(user, client);
     }
 
@@ -90,6 +93,8 @@ public class AuthService {
         loginAttemptService.recordSuccess(email, client.ipAddress());
         User user = authenticated.get();
         user.recordLogin(clock.instant());
+        // 인증 전 계정(이 기능 전에 가입한 계정 포함)이면 인증 메일을 보낸다 (발송 간격 안이면 생략)
+        emailVerificationService.sendIfDue(user, client);
         return sessionIssuer.start(user, client);
     }
 

@@ -40,6 +40,11 @@ public enum ErrorCode {
     PASSWORD_ALREADY_SET(HttpStatus.CONFLICT, "이미 비밀번호가 있습니다. 비밀번호 변경을 이용해 주세요."),
     PASSWORD_REQUIRES_EMAIL(HttpStatus.BAD_REQUEST, "이메일이 없는 계정은 비밀번호로 로그인할 수 없어 비밀번호를 만들 수 없습니다."),
 
+    // 가입 이메일 인증 (D-50)
+    EMAIL_NOT_VERIFIED(HttpStatus.FORBIDDEN, "이메일 인증을 마쳐야 쓸 수 있어요. 메일함의 인증 링크를 눌러 주세요."),
+    EMAIL_VERIFICATION_TOKEN_INVALID(HttpStatus.BAD_REQUEST, "링크가 만료되었거나 이미 사용되었습니다. 인증 메일을 다시 받아 주세요."),
+    EMAIL_VERIFICATION_TOO_SOON(HttpStatus.TOO_MANY_REQUESTS, "인증 메일을 방금 보냈어요."),
+
     // 간편 로그인 (V2, D-37·D-38). 콜백 오류는 /oauth/result?code=... 로 프론트에 전달된다
     OAUTH_PROVIDER_DISABLED(HttpStatus.NOT_FOUND, "지금은 사용할 수 없는 로그인 방법입니다."),
     OAUTH_STATE_INVALID(HttpStatus.BAD_REQUEST, "로그인 요청이 만료되었거나 올바르지 않습니다. 처음부터 다시 시도해 주세요."),

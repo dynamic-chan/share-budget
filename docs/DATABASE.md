@@ -54,6 +54,7 @@
 | 23 | **merchant_category_rules** | **추가(V6)** | ✅ | 가맹점 → 카테고리 추천 (사용자·가계부별) |
 | 24 | **book_hidden_categories** | **추가(V7)** | ✅ | 가계부별로 숨긴 기본 카테고리 (D-40) |
 | 25 | **budget_months** | **추가(V8)** | ✅ | 예산을 직접 정한 달 — 없는 달은 이전 예산을 이어받음 (D-41) |
+| 26 | **email_verification_tokens** | **추가(V9)** | ✅ | 가입 이메일 인증 토큰 (D-50) |
 
 **추가 테이블 근거**
 - `settlement_members`: 원본 F07 "구성원별 결제/부담 금액 집계"를 정산 시점 값으로 보존해야 이후 거래 변경과 무관하게 정산 결과를 재현할 수 있다.
@@ -73,6 +74,7 @@
 | last_login_at | TIMESTAMPTZ | Y | | |
 | terms_version | VARCHAR(20) | Y | | V4. 동의한 이용약관·개인정보처리방침 버전(시행일). V4 이전 가입자는 NULL (D-32) |
 | terms_agreed_at | TIMESTAMPTZ | Y | | V4. 동의 시각. `ck_users_terms`: 두 컬럼은 함께 NULL 이거나 함께 값 |
+| email_verified_at | TIMESTAMPTZ | Y | | V9. 이메일 인증 시각 (D-50). NULL 이면 인증 전 — 로그인은 되지만 인증 화면 API 만 쓸 수 있다. 간편 가입·이메일 없는 계정은 가입 시각. V9 는 비밀번호 없는 계정·이메일 없는 계정·연결된 소셜의 확인된 이메일이 같은 계정을 가입 시각으로 채웠다 |
 | created_at / updated_at | TIMESTAMPTZ | N | | |
 | deleted_at | TIMESTAMPTZ | Y | | 탈퇴 일시 |
 
@@ -417,6 +419,21 @@ user_id(PK·FK), default_book_id(FK books NULL), week_start_day INT DEFAULT 0 (0
 예산 행 없이 이 표에만 있으면 "이 달부터 예산 없음"이고, 이 표의 행을 지우면(`DELETE /budgets?month=`) 이전 예산을 다시 이어받는다.
 V8 은 기존 예산이 있던 달을 모두 이 표에 옮겼다.
 
+### 3.26 email_verification_tokens (V9, D-50)
+`password_reset_tokens` 와 같은 구조.
+
+| 컬럼 | 타입 | 설명 |
+|---|---|---|
+| id | BIGINT IDENTITY | PK |
+| user_id | BIGINT | FK users ON DELETE CASCADE |
+| token_hash | VARCHAR(64) | SHA-256 hex. 원문은 메일 링크(`/verify-email#token=`)에만 있음. `CHECK (~ '^[0-9a-f]{64}$')` |
+| expires_at | TIMESTAMPTZ | 발급 + 24시간. `CHECK (expires_at > created_at)` |
+| used_at | TIMESTAMPTZ NULL | 사용 시각. 인증되면(링크 또는 비밀번호 재설정) 같은 사용자의 남은 토큰도 모두 채운다 |
+| requested_ip | VARCHAR(45) | 가입·로그인·다시 보내기 요청 IP |
+| created_at | TIMESTAMPTZ | 앱의 Clock 기준 (발송 간격 60초·시간당 5회 계산) |
+
+`uk_email_verification_tokens_hash` UNIQUE(token_hash), `ix_email_verification_tokens_user` (user_id, created_at)
+
 ## 4. 원본 추가 설계 요구사항 대응표
 
 | 원본 6장 요구 | 대응 |
@@ -461,6 +478,7 @@ V8 은 기존 예산이 있던 달을 모두 이 표에 옮겼다.
 | `ck_refresh_tokens_hash` | 토큰 원문 저장 방지(SHA-256 hex 형식만 허용) |
 | `ck_refresh_tokens_revoked` | 폐기된 토큰은 폐기 사유 필수 (V3) |
 | `ck_password_reset_tokens_hash` / `_expiry` | 재설정 토큰 원문 저장 방지, 만료가 발급보다 뒤 (V4) |
+| `ck_email_verification_tokens_hash` / `_expiry` | 인증 토큰 원문 저장 방지, 만료가 발급보다 뒤 (V9) |
 | `ck_users_terms` | 약관 버전과 동의 시각은 함께 기록 (V4) |
 
 서비스에서만 검증하는 규칙: 부담액 합계 = 거래 금액, RATIO 합 = 100, 부담자·결제자는 ACTIVE 구성원, 개인 가계부 초대 금지, 마지막 ADMIN 보호, 정산 잠금 거래 수정 금지(D-05).

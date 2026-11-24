@@ -12,6 +12,8 @@ export interface UserResponse {
   createdAt: string
   /** 마지막으로 거래를 기록한 가계부 (없으면 null). 로그인했을 때 처음 열 가계부 (D-43) */
   lastUsedBookId: number | null
+  /** 이메일 인증을 마쳤는지 (D-50). false 면 인증 안내 화면만 보여 준다 */
+  emailVerified: boolean
 }
 
 export type OAuthProviderId = 'kakao' | 'google'

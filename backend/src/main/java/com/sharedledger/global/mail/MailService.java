@@ -43,6 +43,11 @@ public class MailService {
         }
     }
 
+    /** SMTP 로 실제 메일을 보내는지 (아니면 개발용으로 로그에만 남긴다) */
+    public boolean isSmtpConfigured() {
+        return smtpConfigured;
+    }
+
     /** 메일 속 링크의 기준 주소 */
     public String publicUrl() {
         return properties.publicUrl();

@@ -8,14 +8,10 @@ import { AuthLayout } from '@/components/layout/AuthLayout'
 import { Button } from '@/components/ui/Button'
 import { FormAlert } from '@/components/ui/FormAlert'
 import { TextField } from '@/components/ui/TextField'
+import { clearHashFromUrl, readTokenFromHash } from '@/lib/urlToken'
 import { compactErrors, PASSWORD_HINT, validatePassword } from '@/lib/validation'
 
 type Field = 'newPassword' | 'confirm'
-
-/** 메일 링크(#token=...)의 토큰을 읽는다. `#` 뒤 값은 서버 로그·외부 요청의 Referer 에 실리지 않는다 */
-function readTokenFromHash(): string | null {
-  return new URLSearchParams(window.location.hash.slice(1)).get('token')
-}
 
 /** 새 비밀번호 정하기 (D-31). 로그인 여부와 관계없이 열린다 */
 export function ResetPasswordPage() {
@@ -25,11 +21,7 @@ export function ResetPasswordPage() {
   const [errors, setErrors] = useState<Partial<Record<Field, string>>>({})
 
   // 토큰을 읽은 뒤 주소창·방문 기록에서 지운다
-  useEffect(() => {
-    if (window.location.hash) {
-      window.history.replaceState(window.history.state, '', window.location.pathname + window.location.search)
-    }
-  }, [])
+  useEffect(clearHashFromUrl, [])
 
   const reset = useMutation({
     mutationFn: authApi.confirmPasswordReset,
