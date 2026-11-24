@@ -120,7 +120,8 @@ export interface SettlementDetail {
   transfers: TransferLine[]
   transactions: {
     transactionId: number
-    title: string
+    /** hidden 이면 null — 취소 뒤 "나만 보기"로 바뀌었거나 삭제되어 지금은 볼 수 없는 거래 (D-48) */
+    title: string | null
     amount: number
     transactionDate: string
     payerId: number
@@ -128,6 +129,7 @@ export interface SettlementDetail {
     categoryName: string | null
     shareType: ShareType
     shares: { userId: number; nickname: string; ratio: number | null; amount: number }[]
+    hidden: boolean
   }[]
 }
 

@@ -25,6 +25,6 @@ import io.zonky.test.db.AutoConfigureEmbeddedDatabase.DatabaseType;
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
 @AutoConfigureEmbeddedDatabase(type = DatabaseType.POSTGRES, provider = DatabaseProvider.EMBEDDED)
-@Import({TestClockConfig.class, FakeOAuthConfig.class})
+@Import({TestClockConfig.class, FakeOAuthConfig.class, TestEmailVerificationConfig.class})
 public @interface IntegrationTest {
 }

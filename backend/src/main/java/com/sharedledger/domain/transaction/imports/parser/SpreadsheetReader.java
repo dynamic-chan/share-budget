@@ -63,19 +63,43 @@ public final class SpreadsheetReader {
     static final int MAX_ROWS = 5_000;
     static final int MAX_COLUMNS = 60;
     static final int MAX_CELL_LENGTH = 300;
+    /** 엑셀 파일 전체 상한 — 압축을 풀면 수백 배로 커지는 파일로 메모리를 채우지 못하게 (시트 수·셀 수·글자 수) */
+    static final int MAX_SHEETS = 20;
+    static final int MAX_TOTAL_CELLS = 300_000;
+    static final long MAX_TOTAL_CHARS = 4_000_000;
 
     private static final DateTimeFormatter ISO = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
     private static final Charset MS949 = Charset.forName("MS949");
 
     static {
         // 압축 폭탄 방지: 압축을 푼 항목 하나가 이보다 크면 읽지 않는다 (명세서는 보통 수 MB)
-        ZipSecureFile.setMaxEntrySize(64L * 1024 * 1024);
+        ZipSecureFile.setMaxEntrySize(20L * 1024 * 1024);
     }
 
     private SpreadsheetReader() {
     }
 
     public record RawSheet(String name, List<List<String>> rows) {
+    }
+
+    /** 파일 하나를 읽는 동안 쓸 수 있는 셀·글자 수. 넘으면 읽기를 멈추고 거절한다 */
+    static final class Budget {
+        private long cells = MAX_TOTAL_CELLS;
+        private long chars = MAX_TOTAL_CHARS;
+
+        /** 빈 칸 채우기 등 글자 없는 칸 */
+        void cells(int count) {
+            cells -= count;
+            if (cells < 0) throw new ImportFileException(ErrorCode.IMPORT_FILE_TOO_MUCH_DATA);
+        }
+
+        String take(String value) {
+            String clipped = clip(value);
+            cells(1);
+            chars -= clipped.length();
+            if (chars < 0) throw new ImportFileException(ErrorCode.IMPORT_FILE_TOO_MUCH_DATA);
+            return clipped;
+        }
     }
 
     public static List<RawSheet> read(byte[] bytes) {
@@ -111,9 +135,10 @@ public final class SpreadsheetReader {
             ReadOnlySharedStringsTable strings = new ReadOnlySharedStringsTable(pkg, false);
             StylesTable styles = reader.getStylesTable();
             XSSFReader.SheetIterator it = (XSSFReader.SheetIterator) reader.getSheetsData();
-            while (it.hasNext()) {
+            Budget budget = new Budget();
+            while (it.hasNext() && sheets.size() < MAX_SHEETS) {
                 try (InputStream sheet = it.next()) {
-                    RowCollector collector = new RowCollector();
+                    RowCollector collector = new RowCollector(budget);
                     XMLReader parser = XMLHelper.newXMLReader();
                     parser.setContentHandler(new XSSFSheetXMLHandler(styles, null, strings, collector, new PlainFormatter(), false));
                     try {
@@ -139,7 +164,12 @@ public final class SpreadsheetReader {
 
     private static final class RowCollector implements SheetContentsHandler {
         private final List<List<String>> rows = new ArrayList<>();
+        private final Budget budget;
         private List<String> current;
+
+        RowCollector(Budget budget) {
+            this.budget = budget;
+        }
 
         @Override
         public void startRow(int rowNum) {
@@ -158,8 +188,9 @@ public final class SpreadsheetReader {
         public void cell(String ref, String value, XSSFComment comment) {
             int column = ref == null ? current.size() : new CellReference(ref).getCol();
             if (column >= MAX_COLUMNS) return;
+            if (current.size() < column) budget.cells(column - current.size());
             while (current.size() < column) current.add("");
-            current.add(clip(value));
+            current.add(budget.take(value));
         }
     }
 
@@ -189,15 +220,17 @@ public final class SpreadsheetReader {
             }
             try (HSSFWorkbook workbook = new HSSFWorkbook(fs.getRoot(), false)) {
                 List<RawSheet> sheets = new ArrayList<>();
+                Budget budget = new Budget();
                 for (Sheet sheet : workbook) {
-                    sheets.add(new RawSheet(sheet.getSheetName(), readSheet(sheet)));
+                    if (sheets.size() >= MAX_SHEETS) break;
+                    sheets.add(new RawSheet(sheet.getSheetName(), readSheet(sheet, budget)));
                 }
                 return sheets;
             }
         }
     }
 
-    private static List<List<String>> readSheet(Sheet sheet) {
+    private static List<List<String>> readSheet(Sheet sheet, Budget budget) {
         DataFormatter formatter = new DataFormatter(Locale.KOREA);
         List<List<String>> rows = new ArrayList<>();
         for (Row row : sheet) {
@@ -206,7 +239,7 @@ public final class SpreadsheetReader {
             List<String> values = new ArrayList<>();
             int last = Math.min(Math.max(row.getLastCellNum(), 0), MAX_COLUMNS);
             for (int c = 0; c < last; c++) {
-                values.add(clip(cellText(row.getCell(c), formatter)));
+                values.add(budget.take(cellText(row.getCell(c), formatter)));
             }
             rows.add(trimTrailing(values));
         }

@@ -58,6 +58,10 @@ public class User extends SoftDeletableEntity {
     @Column(name = "terms_agreed_at")
     private Instant termsAgreedAt;
 
+    /** 이메일 인증 시각 (D-50). null 이면 인증 전 — 로그인은 되지만 인증 화면만 쓸 수 있다 */
+    @Column(name = "email_verified_at")
+    private Instant emailVerifiedAt;
+
     private User(String email, String passwordHash, String nickname) {
         this.email = normalizeEmail(email);
         this.passwordHash = passwordHash;
@@ -73,9 +77,12 @@ public class User extends SoftDeletableEntity {
 
     /**
      * 소셜 로그인으로 가입 (D-37). 비밀번호 없이 만들고, 이메일은 제공자가 확인한 값만 받는다(없으면 null, D-38).
+     * 제공자가 확인한 이메일이므로(또는 이메일이 없으므로) 따로 인증하지 않는다 (D-50).
      */
-    public static User createSocial(String verifiedEmail, String nickname) {
-        return new User(verifiedEmail, null, nickname);
+    public static User createSocial(String verifiedEmail, String nickname, Instant now) {
+        User user = new User(verifiedEmail, null, nickname);
+        user.emailVerifiedAt = now;
+        return user;
     }
 
     /** 이메일은 앞뒤 공백 제거 + 소문자로 저장한다 (DB CHECK ck_users_email_lower). */
@@ -89,6 +96,18 @@ public class User extends SoftDeletableEntity {
 
     public boolean hasPassword() {
         return passwordHash != null;
+    }
+
+    /** 이메일 주인임을 확인했는지 (D-50). 이메일이 없는 소셜 계정은 가입 때 인증된 것으로 기록한다 */
+    public boolean isEmailVerified() {
+        return emailVerifiedAt != null;
+    }
+
+    /** 인증 링크를 눌렀거나 메일로 받은 재설정 링크로 비밀번호를 정했을 때 (처음 한 번만 기록) */
+    public void markEmailVerified(Instant now) {
+        if (emailVerifiedAt == null) {
+            this.emailVerifiedAt = now;
+        }
     }
 
     public void changeNickname(String nickname) {

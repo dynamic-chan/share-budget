@@ -70,8 +70,26 @@ public class SocialAccountService {
     /** 회원 탈퇴: 회원번호(개인정보)를 지우고 제공자 쪽 연결도 끊는다. 탈퇴 트랜잭션 안에서 호출 */
     @Transactional
     public void removeAllForWithdrawal(Long userId) {
+        removeAll(userId);
+    }
+
+    /**
+     * 인증 전 계정을 메일함 주인이 비밀번호 재설정으로 되찾았다 (D-50).
+     * 인증 전에 연결된 소셜 로그인은 이메일 주인이 아닌 사람이 붙였을 수 있으므로 모두 끊는다. 재설정 트랜잭션 안에서 호출
+     */
+    @Transactional
+    public void removeAllAfterEmailReclaim(Long userId) {
+        List<UserSocialAccount> removed = removeAll(userId);
+        if (!removed.isEmpty()) {
+            auditLogService.record(userId, null, "SOCIAL_UNLINKED_ON_RECLAIM", "USER", userId,
+                    Map.of("providers", removed.stream().map(a -> a.getProvider().name()).toList()));
+        }
+    }
+
+    private List<UserSocialAccount> removeAll(Long userId) {
         List<UserSocialAccount> accounts = repository.findByUserIdOrderByLinkedAtAsc(userId);
         repository.deleteAll(accounts);
         accounts.forEach(a -> events.publishEvent(new SocialUnlinkRequested(a.getProvider(), a.getProviderUserId())));
+        return accounts;
     }
 }

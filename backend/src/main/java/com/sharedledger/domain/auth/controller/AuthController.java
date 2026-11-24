@@ -13,17 +13,21 @@ import org.springframework.web.bind.annotation.RestController;
 
 import com.sharedledger.domain.auth.dto.AuthResponse;
 import com.sharedledger.domain.auth.dto.EmailAvailabilityResponse;
+import com.sharedledger.domain.auth.dto.EmailVerificationRequests;
 import com.sharedledger.domain.auth.dto.LoginRequest;
 import com.sharedledger.domain.auth.dto.PasswordResetRequests;
 import com.sharedledger.domain.auth.dto.SignupRequest;
 import com.sharedledger.domain.auth.service.AuthService;
 import com.sharedledger.domain.auth.service.ClientInfo;
+import com.sharedledger.domain.auth.service.EmailVerificationService;
 import com.sharedledger.domain.auth.service.PasswordResetService;
 import com.sharedledger.domain.auth.service.SessionIssuer.AuthSession;
 import com.sharedledger.global.error.BusinessException;
 import com.sharedledger.global.error.ErrorCode;
 import com.sharedledger.global.error.ErrorResponse;
 import com.sharedledger.global.response.ApiResponse;
+import com.sharedledger.global.security.AuthUser;
+import com.sharedledger.global.security.CurrentUser;
 
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -43,6 +47,7 @@ public class AuthController {
     private final AuthService authService;
     private final RefreshCookieManager cookieManager;
     private final PasswordResetService passwordResetService;
+    private final EmailVerificationService emailVerificationService;
 
     @Operation(summary = "회원가입", description = "개인 가계부를 자동 생성하고 바로 로그인 상태로 응답한다.", security = {})
     @PostMapping("/signup")
@@ -111,6 +116,24 @@ public class AuthController {
         return ResponseEntity.ok()
                 .header(HttpHeaders.SET_COOKIE, cookieManager.clear().toString())
                 .body(ApiResponse.ok());
+    }
+
+    @Operation(summary = "이메일 인증",
+            description = "인증 메일 링크의 토큰으로 이메일 인증을 마친다(24시간 1회용). 로그인하지 않은 브라우저에서도 호출할 수 있다. "
+                    + "로그인한 화면은 이어서 토큰 재발급(refresh)으로 인증된 Access Token 을 받는다.",
+            security = {})
+    @PostMapping("/email-verification/confirm")
+    public ApiResponse<Void> confirmEmailVerification(@Valid @RequestBody EmailVerificationRequests.Confirm request) {
+        emailVerificationService.confirm(request.token());
+        return ApiResponse.ok();
+    }
+
+    @Operation(summary = "인증 메일 다시 보내기",
+            description = "인증 전 계정으로 인증 메일을 다시 보낸다. 60초 간격·시간당 5회를 넘으면 429(Retry-After). 이미 인증했으면 아무것도 하지 않는다.")
+    @PostMapping("/email-verification/resend")
+    public ApiResponse<Void> resendEmailVerification(@CurrentUser AuthUser me, HttpServletRequest http) {
+        emailVerificationService.resend(me.id(), ClientInfo.from(http));
+        return ApiResponse.ok();
     }
 
     private ResponseEntity<ApiResponse<AuthResponse>> withSession(HttpStatus status, AuthSession session) {

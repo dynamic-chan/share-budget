@@ -33,10 +33,11 @@
 
 - `Authorization: Bearer {accessToken}` (Access Token 30분)
 - Refresh Token: `HttpOnly; Secure; SameSite=Strict; Path=/api/v1/auth` 쿠키(14일), 사용 시마다 회전 (D-20)
-- 공개 API(인증 불필요): `POST /auth/signup`, `GET /auth/email-availability`, `POST /auth/login`, `POST /auth/refresh`, `POST /auth/logout`, `POST /auth/password-reset/*`, 간편 로그인 `GET /auth/oauth/providers`·`/auth/oauth/{provider}/authorize`·`/callback`, `GET·POST /auth/oauth/signup`, `GET /system/ping`, Swagger, Actuator health
+- 공개 API(인증 불필요): `POST /auth/signup`, `GET /auth/email-availability`, `POST /auth/login`, `POST /auth/refresh`, `POST /auth/logout`, `POST /auth/password-reset/*`, `POST /auth/email-verification/confirm`, 간편 로그인 `GET /auth/oauth/providers`·`/auth/oauth/{provider}/authorize`·`/callback`, `GET·POST /auth/oauth/signup`, `GET /system/ping`, Swagger, Actuator health
 - 간편 로그인 흐름 쿠키(D-37): `sl_oauth_state`(state·PKCE, 10분), `sl_oauth_signup`(가입 티켓, 10분) — `HttpOnly; Secure; SameSite=Lax; Path=/api/v1/auth/oauth`, JWT_SECRET 에서 파생한 키로 서명. 제공자에서 돌아오는 이동은 다른 사이트에서 시작되므로 Lax
 - Refresh Token 회전: 사용할 때마다 새 쿠키 발급. 회전된 토큰이 30초 안에 다시 오면 `REFRESH_TOKEN_ROTATED`(쿠키 유지, 프론트가 1회 재시도), 30초 이후면 탈취로 보고 같은 계열 전체 폐기 → `INVALID_REFRESH_TOKEN`
 - 가계부 하위 API(`/books/{bookId}/**`)는 모두 **ACTIVE 구성원 검증** 후 처리. 비구성원 → `404 BOOK_NOT_FOUND`
+- **이메일 인증 전(D-50)**: Access Token 의 `ev` 가 false 면 `GET /users/me`, `GET /users/me/settings`, `POST /auth/email-verification/resend`, `DELETE /users/me` (와 공개 API)만 쓸 수 있고 나머지는 `403 EMAIL_NOT_VERIFIED`. 인증 후 `POST /auth/refresh` 로 `ev=true` 토큰을 받는다. `ev` 가 없는 예전 토큰은 인증된 것으로 본다(최대 30분)
 - 표기: 🔓 공개 · 👤 로그인 · 👥 구성원 · 🛡 ADMIN
 
 ## 3. 오류 코드
@@ -53,6 +54,9 @@
 | 400 | PASSWORD_MISMATCH | 현재 비밀번호 불일치 (비밀번호 변경·탈퇴) |
 | 400 | SAME_AS_CURRENT_PASSWORD | 새 비밀번호 = 현재 비밀번호 |
 | 400 | PASSWORD_RESET_TOKEN_INVALID | 비밀번호 재설정 링크가 없음·만료(30분)·이미 사용됨 (D-31) |
+| 400 | EMAIL_VERIFICATION_TOKEN_INVALID | 이메일 인증 링크가 없음·만료(24시간)·이미 사용됨 (D-50) |
+| 403 | EMAIL_NOT_VERIFIED | 이메일 인증 전 계정이 인증 화면 밖의 API 호출 (D-50) — 프론트는 재발급 후 한 번 재시도, 여전히 인증 전이면 인증 안내 화면 |
+| 429 | EMAIL_VERIFICATION_TOO_SOON | 인증 메일 다시 보내기 60초 간격·시간당 5회 초과 (D-50). `Retry-After` 헤더 |
 | 409 | ADMIN_TRANSFER_REQUIRED | 다른 구성원이 있는 공유 가계부의 유일 ADMIN 탈퇴 (D-13) |
 | 400 | PASSWORD_NOT_SET | 비밀번호가 없는 소셜 전용 계정의 비밀번호 변경 → 만들기를 써야 함 |
 | 409 | PASSWORD_ALREADY_SET | 이미 비밀번호가 있는데 만들기 요청 |
@@ -75,16 +79,17 @@
 | 409 | LAST_ADMIN | 마지막 ADMIN 나가기/강등 |
 | 409 | CONCURRENT_MODIFICATION | 낙관적 락 충돌 |
 | 429 | LOGIN_TEMPORARILY_LOCKED | 로그인 실패 반복으로 일시 잠금 (D-29). `Retry-After` 헤더(초), 메시지에 남은 시간 |
-| 429 | TOO_MANY_REQUESTS | IP 별 인증 API 호출 한도 초과 (D-29, 재설정 요청·확인 포함 D-31). `Retry-After` 헤더 |
+| 429 | TOO_MANY_REQUESTS | IP 별 인증 API 호출 한도 초과 (D-29, 재설정 요청·확인 포함 D-31, 이메일 인증 확인·다시 보내기 포함 D-50), 이메일 지정 초대 시간당 20회 초과, 명세서 읽기 대기 초과 (D-49). `Retry-After` 헤더 |
 | 410 | INVITATION_EXPIRED | 초대 만료·회수·사용 횟수 소진·응답 완료·가계부 삭제 |
 | 404 | INVITATION_NOT_FOUND | 없는 코드 또는 남에게 보낸 USER 초대 |
-| 404 | INVITEE_NOT_FOUND | USER 초대 대상 이메일 미가입 |
+| 404 | INVITEE_NOT_FOUND | USER 초대 대상 이메일 미가입 또는 이메일 인증 전 (D-50) |
 | 404 | MEMBER_NOT_FOUND | 해당 가계부의 활성 구성원이 아님 |
 | 400 | PERSONAL_BOOK_RESTRICTED | 개인 가계부 초대·나가기·삭제 |
 | 400 | CANNOT_TARGET_SELF | 자기 자신 제외 |
 | 409 | ALREADY_INVITED | 대기 중인 USER 초대가 이미 있음 |
 | 400 | IMPORT_FILE_EMPTY / IMPORT_FILE_TOO_LARGE | 가져오기 파일 없음 / 5MB 초과 (D-35) |
 | 400 | IMPORT_FILE_UNSUPPORTED / IMPORT_FILE_UNREADABLE / IMPORT_FILE_ENCRYPTED | 엑셀·CSV 가 아님 / 손상 / 암호 걸린 파일 |
+| 400 | IMPORT_FILE_TOO_MUCH_DATA | 엑셀 파일 전체 셀 30만 개·글자 400만 자 초과 (D-49) |
 | 400 | IMPORT_INVALID_MAPPING | 직접 고른 열·시트·머리글 줄이 표 범위 밖이거나 날짜·내용·금액 열이 빠짐 |
 | 400 | IMPORT_NO_ROWS / IMPORT_TOO_MANY_ROWS | 가져올 줄 없음(이미 모두 가져온 경우 포함) / 한 번에 500건 초과 |
 | 404 | IMPORT_NOT_FOUND | 없는 묶음 **또는 남이 가져온 묶음** |
@@ -101,31 +106,33 @@
 ### 4.2 인증 (F01)
 | 상태 | 메서드 | 경로 | 권한 | 설명 |
 |---|---|---|---|---|
-| ✅ | POST | /auth/signup | 🔓 | 회원가입 `{email, password, nickname, agreedToTerms}` + 개인 가계부·ADMIN 구성원·설정 자동 생성 → 201, 로그인 응답과 동일(바로 로그인). `agreedToTerms=true` 필수, 동의 버전·시각 저장 (D-32) |
+| ✅ | POST | /auth/signup | 🔓 | 회원가입 `{email, password, nickname, agreedToTerms, atLeast14}` + 개인 가계부·ADMIN 구성원·설정 자동 생성 → 201, 로그인 응답과 동일(바로 로그인). `agreedToTerms=true`(D-32)·`atLeast14=true`(D-51) 필수, 동의 버전·시각 저장. 인증 메일을 보내고 `user.emailVerified=false` — 인증 전에는 인증 화면 API 만 (D-50) |
 | ✅ | GET | /auth/email-availability?email= | 🔓 | 이메일 중복 확인 (대소문자 무시) |
-| ✅ | POST | /auth/login | 🔓 | 로그인 → `{accessToken, tokenType, expiresIn, user}` + Refresh 쿠키 |
+| ✅ | POST | /auth/login | 🔓 | 로그인 → `{accessToken, tokenType, expiresIn, user}` + Refresh 쿠키. 인증 전 계정이면 인증 메일을 보낸다(60초 간격·시간당 5회 안에서, D-50) |
 | ✅ | POST | /auth/refresh | 🔓(cookie) | 토큰 재발급(회전) |
 | ✅ | POST | /auth/logout | 🔓(cookie) | 현재 기기 Refresh Token 폐기, 쿠키 삭제 (Access 만료 상태에서도 가능) |
 | ✅ | POST | /auth/password-reset/request | 🔓 | `{email}` 재설정 메일 요청 → **가입 여부와 관계없이 200**. 메일은 커밋 후 비동기 발송, 같은 계정 60초 간격·시간당 5회 (D-31) |
-| ✅ | POST | /auth/password-reset/confirm | 🔓 | `{token, newPassword}` → 200 + Refresh 쿠키 삭제. 30분 1회용. 성공 시 남은 링크·모든 기기 로그인 폐기, 로그인 잠금 해제 (D-31) |
+| ✅ | POST | /auth/password-reset/confirm | 🔓 | `{token, newPassword}` → 200 + Refresh 쿠키 삭제. 30분 1회용. 성공 시 남은 링크·모든 기기 로그인 폐기, 로그인 잠금 해제 (D-31). 메일함 주인이므로 이메일 인증도 마친 것으로 보고, 인증 전 계정이었다면 연결된 소셜 로그인을 끊는다 (D-50) |
+| ✅ | POST | /auth/email-verification/confirm | 🔓 | `{token}` → 200. 24시간 1회용, 성공 시 남은 인증 링크 폐기. 로그인한 화면은 이어서 `/auth/refresh` 로 인증된 토큰을 받는다 (D-50) |
+| ✅ | POST | /auth/email-verification/resend | 👤(인증 전 가능) | 인증 메일 다시 보내기 → 200. 60초 간격·시간당 5회 넘으면 429 `EMAIL_VERIFICATION_TOO_SOON`. 이미 인증했으면 아무것도 하지 않고 200 (D-50) |
 | ✅ | GET | /auth/oauth/providers | 🔓 | 키가 설정된 간편 로그인 제공자 `[{provider: kakao\|google, label}]` (D-37) |
 | ✅ | GET | /auth/oauth/{provider}/authorize?next=&account= | 🔓 | **페이지 이동용**. state·PKCE 흐름 쿠키를 심고 제공자 동의 화면으로 302. `next` 는 앱 안 상대 경로만(아니면 `/`). 구글은 이 기기에서 로그인했던 계정 쿠키(`sl_oauth_hint_google`)가 있으면 `login_hint` 로 그 계정에 바로, `account=choose` 면 계정 선택 화면 |
 | ✅ | GET | /auth/oauth/{provider}/callback?code&state&error | 🔓(cookie) | 제공자가 호출. state·PKCE 확인 → `/oauth/result?status=success\|signup\|linked\|error&provider&code&next` 로 302. success = Refresh 쿠키, signup = 가입 티켓 쿠키. 토큰은 주소에 싣지 않음. 구글 로그인·연결 성공 시 계정 기억 쿠키(HttpOnly, 회원번호, 180일, Path `/api/v1/auth/oauth`) |
 | ✅ | GET | /auth/oauth/signup | 🔓(cookie) | 가입 화면 정보 `{provider, label, email, nickname, next}` (회원번호는 내려보내지 않음) |
-| ✅ | POST | /auth/oauth/signup | 🔓(cookie) | `{nickname, agreedToTerms}` → 201, 로그인 응답과 동일. 개인 가계부 자동 생성, 약관 동의 저장. 티켓 재사용 409. 구글이면 계정 기억 쿠키 |
+| ✅ | POST | /auth/oauth/signup | 🔓(cookie) | `{nickname, agreedToTerms, atLeast14}` → 201, 로그인 응답과 동일. 개인 가계부 자동 생성, 약관 동의 저장. 티켓 재사용 409. 구글이면 계정 기억 쿠키 |
 
 ### 4.3 사용자 (F01)
 | 상태 | 메서드 | 경로 | 권한 | 설명 |
 |---|---|---|---|---|
-| ✅ | GET | /users/me | 👤 | 내 정보(+개인 가계부 id, `hasPassword`). 이메일 없는 소셜 가입자는 `email: null` (D-38). `lastUsedBookId` = 마지막으로 거래를 기록한 가계부(활성 구성원인 가계부만, 없으면 null) — 로그인·회원가입·재발급 응답의 `user` 에도 포함 (D-43) |
+| ✅ | GET | /users/me | 👤(인증 전 가능) | 내 정보(+개인 가계부 id, `hasPassword`, `emailVerified` — D-50). 이메일 없는 소셜 가입자는 `email: null` (D-38). `lastUsedBookId` = 마지막으로 거래를 기록한 가계부(활성 구성원인 가계부만, 없으면 null) — 로그인·회원가입·재발급 응답의 `user` 에도 포함 (D-43) |
 | ✅ | PATCH | /users/me | 👤 | 프로필(닉네임) 수정 |
 | ✅ | PATCH | /users/me/password | 👤 | 비밀번호 변경(현재 비밀번호 확인, 전체 Refresh Token 폐기, 현재 기기에 새 세션 발급) |
 | ✅ | POST | /users/me/password | 👤 | 비밀번호 만들기 `{newPassword}` — 소셜 전용 계정만(있으면 409, 이메일 없으면 400). 현재 기기에 새 세션 |
-| ✅ | DELETE | /users/me | 👤 | 회원 탈퇴 `{password}` (D-13). 비밀번호 없는 소셜 전용 계정은 `{}`. 소셜 연결 삭제 + 카카오 앱 연결 끊기(커밋 후 비동기, D-37) |
+| ✅ | DELETE | /users/me | 👤(인증 전 가능) | 회원 탈퇴 `{password}` (D-13). 비밀번호 없는 소셜 전용 계정은 `{}`. 소셜 연결 삭제 + 카카오 앱 연결 끊기(커밋 후 비동기, D-37) |
 | ✅ | GET | /users/me/social-accounts | 👤 | 로그인 수단 `{hasPassword, email, providers:[{provider, label, enabled, linked, email, linkedAt}]}` |
 | ✅ | POST | /users/me/social-accounts/{provider}/link | 👤 | 연결 시작 `{next?}` → `{authorizationUrl}` + 흐름 쿠키. 프론트가 그 주소로 이동, 끝나면 `/oauth/result?status=linked`. 구글은 항상 계정 선택 화면 |
 | ✅ | DELETE | /users/me/social-accounts/{provider} | 👤 | 연결 해제. 마지막 로그인 수단이면 409 `LAST_LOGIN_METHOD` |
-| ✅ | GET / PATCH | /users/me/settings | 👤 | 사용자 설정 (기본 가계부 변경은 STEP 4) |
+| ✅ | GET / PATCH | /users/me/settings | 👤 | 사용자 설정 (기본 가계부 변경은 STEP 4). GET 은 인증 전에도 가능(테마, D-50) |
 | ✅ | GET | /users/me/invitations | 👤 | 받은 초대 목록 (USER 초대, 만료 제외) |
 
 ### 4.4 가계부 (F02, F11)
@@ -148,7 +155,7 @@
 ### 4.6 초대 (D-12)
 | 상태 | 메서드 | 경로 | 권한 | 설명 |
 |---|---|---|---|---|
-| ✅ | POST | /books/{bookId}/invitations | 🛡 | 초대 생성 `{type: CODE\|USER, email?, maxUses?(1~100), expiresInDays?(1~30, 기본 7)}` → code (링크는 프론트가 `/invite/{code}` 로 구성) |
+| ✅ | POST | /books/{bookId}/invitations | 🛡 | 초대 생성 `{type: CODE\|USER, email?, maxUses?(1~100), expiresInDays?(1~30, 기본 7)}` → code (링크는 프론트가 `/invite/{code}` 로 구성). USER 초대는 한 사람당 시간당 20회(실패 포함, 넘으면 429 — D-49) |
 | ✅ | GET | /books/{bookId}/invitations | 🛡 | 사용 가능한 초대 목록 (PENDING·미만료) |
 | ✅ | DELETE | /books/{bookId}/invitations/{invitationId} | 🛡 | 초대 회수 |
 | ✅ | GET | /invitations/{code} | 👤 | 초대 미리보기(가계부명, 초대자, 구성원 수, alreadyMember). 코드는 대소문자·하이픈·공백 무시 |
@@ -242,7 +249,7 @@
 | ✅ | GET | /books/{bookId}/settlements/preview?from=&to= | 👥 | 저장 없이 미리 계산 (미정산 BOOK 지출 대상) |
 | ✅ | POST | /books/{bookId}/settlements | 👥 | 정산 요청 `{from,to,previousSettlementId?}` → 대상 거래 잠금. 대상 없으면 400 NOTHING_TO_SETTLE |
 | ✅ | GET | /books/{bookId}/settlements | 👥 | 정산 이력(페이지) |
-| ✅ | GET | /books/{bookId}/settlements/{id} | 👥 | 상세(구성원 잔액, 송금 항목, 포함 거래 스냅샷, canManage) |
+| ✅ | GET | /books/{bookId}/settlements/{id} | 👥 | 상세(구성원 잔액, 송금 항목, 포함 거래 스냅샷, canManage). 지금 볼 수 없게 된 거래(취소 뒤 나만 보기·삭제)는 `hidden: true`, 제목·카테고리 null (D-48) |
 | ✅ | POST | /books/{bookId}/settlements/{id}/complete | 요청자·🛡 | 완료 처리 (REQUESTED 만, 아니면 409 INVALID_SETTLEMENT_STATUS) |
 | ✅ | POST | /books/{bookId}/settlements/{id}/cancel | 요청자·🛡 | 취소 `{reason}` (REQUESTED·COMPLETED) → 거래 잠금 해제, 기록 보존 |
 
@@ -258,10 +265,12 @@
 | 2 | 회원가입 | `/signup` (약관 동의 필수) | GET /auth/email-availability, POST /auth/signup |
 | + | 비밀번호 재설정 요청 | `/forgot-password` | POST /auth/password-reset/request |
 | + | 새 비밀번호 정하기 | `/reset-password#token=…` (로그인 여부 무관, 토큰은 `#` 뒤 — Referer·서버 로그에 남지 않음) | POST /auth/password-reset/confirm |
+| + | 이메일 인증 링크 | `/verify-email#token=…` (로그인 여부 무관, 열자마자 인증 후 재발급) | POST /auth/email-verification/confirm, POST /auth/refresh |
+| + | 이메일 인증 안내 | 로그인이 필요한 모든 주소 — 인증 전이면 원래 화면 대신 표시, 인증하면 같은 주소에서 원래 화면 (D-50) | GET /users/me, POST /auth/email-verification/resend |
 | + | 이용약관 · 개인정보처리방침 | `/terms`, `/privacy` (로그인 여부 무관) | 없음 |
 | + | 간편 로그인 버튼 | `/login`, `/signup` 아래 (키가 설정된 제공자만). 로그인 화면은 이 기기에서 마지막으로 쓴 방법(이메일·카카오·구글)에 "최근 사용" 표시(브라우저 저장소 `shared-ledger:last-login`), 마지막이 구글이면 "다른 구글 계정으로 로그인"(`account=choose`) | GET /auth/oauth/providers → 페이지 이동 /auth/oauth/{provider}/authorize |
 | + | 간편 로그인 결과 | `/oauth/result?status=…` (로그인 여부 무관) — 성공은 `next`, 처음이면 가입, 오류는 안내 | 없음 (세션은 앱 시작 시 Refresh 쿠키로 복구) |
-| + | 간편 가입 | `/oauth/signup?redirect=` (닉네임 + 약관 동의) | GET/POST /auth/oauth/signup |
+| + | 간편 가입 | `/oauth/signup?redirect=` (닉네임 + 약관 동의 + 만 14세 확인) | GET/POST /auth/oauth/signup |
 | 3 | 통합 대시보드 | `/` (로그인 상태). 지금 열려 있는 가계부(로그인 직후엔 `lastUsedBookId`, D-43)의 유형 영역만 보여 준다 — 개인이면 개인 영역, 공유면 공유 가계부 영역(지금 카드 먼저). 최근 거래도 같은 유형만(`bookType`), 영역 아래 링크로 다른 유형으로 전환(D-44). 공유 가계부 영역의 "내 나만 보기 포함" 스위치를 켜면 카드 합계에 `myPrivateIncome`·`myPrivateExpense` 를 더해 보여 준다(내 결제·내 부담은 그대로, D-42) | GET /dashboard |
 | 4·5 | 개인/공유 가계부 홈 | `/books/:bookId` (월 달력 기본) | GET /books/{id}, /calendar, /summary |
 | 6 | 가계부 선택·전환 | 사이드바/상단 스위처, `/books` | GET /books, POST /books |

@@ -87,11 +87,12 @@ frontend/src
 - 보라 계열 금지 (taste-skill 규칙). 카테고리 색은 `lib/categoryColor.ts` 가 이름으로 고정 배정 (빨강·보라 제외 중간 톤)
 - 폰트: 한글 Pretendard, 금액·숫자 Manrope(`font-num`, `<Amount>` 에 적용) + `tabular-nums`
 - 반응: 버튼은 hover 배경 변경 + active 시 0.98 축소(`buttonClass`), 링크 카드는 `lift` 유틸(hover 2px 상승). `prefers-reduced-motion` 이면 움직임 제거
-- 테마: `<html data-theme="light|dark">`, 없으면 시스템 설정. 원본은 서버 `user_settings.theme`, 깜빡임 방지용으로 `localStorage` 에도 저장(`lib/theme.ts`, `index.html` 인라인 스크립트). 설정 > 화면 테마에서 변경
+- 테마: `<html data-theme="light|dark">`, 없으면 시스템 설정. 원본은 서버 `user_settings.theme`, 깜빡임 방지용으로 `localStorage` 에도 저장(`lib/theme.ts`, 첫 화면 전에 읽는 `public/theme-init.js`). 설정 > 화면 테마에서 변경
 - 차트는 텍스트 값 + 보조 막대(`BarList`). 색에만 의존하지 않는다
 - 입력칸(input·select·textarea) 글자는 **휴대폰 폭에서 16px 이상** (`text-base sm:text-sm` 등). 16px 보다 작으면 휴대폰 브라우저가 입력칸을 누를 때 화면을 확대한다 (2026-11-13). 화면 확대 자체를 막는 `maximum-scale` 은 접근성 때문에 쓰지 않는다
 - 금액은 줄임 표기(1.3만) 대신 숫자 그대로. 좁은 칸(달력 칸, 달력 위 합계)은 `lib/fitText.ts` 의 `fitFontVar()` 로 칸 너비(`@container`, `100cqi`)에 맞게 글자를 줄여 잘리지 않게 한다 — `<Amount fit>` 또는 달력의 `DayAmount`. 상한은 부모 글자 크기(달력 칸: 휴대폰 11px, 그 이상 13px)
 - **작은 화면(320~375px)** (2026-11-23): 한글은 띄어쓰기 단위로 줄바꿈(`body` 의 `word-break: keep-all` + `overflow-wrap: break-word`). 버튼 글자·금액은 줄바꿈 안 함(`buttonClass`·`<Amount>` 의 `whitespace-nowrap`) — 대신 `PageHeader`·`Card` 머리글은 `flex-wrap` 으로 버튼을 다음 줄로 보낸다. 칸이 나뉘는 금액(홈 합계 3칸, 구성원 표 `MemberMoneyTable`)은 `fit`. 페이지 그리드는 `grid-cols-1`(내용 폭으로 칸이 늘어나지 않게). `cn()` 은 클래스 충돌을 풀지 않으므로 화면별로 숨길 때 `hidden lg:inline-flex` 대신 `max-lg:hidden`
+- **보안 헤더(CSP, D-49)**: 운영 nginx 가 `script-src 'self'` 로 **인라인 스크립트를 막는다** — `index.html`·랜딩에 `<script>…</script>` 를 넣지 말고 파일로(`public/theme-init.js`, `public/landing/boot.js`). 새 외부 글꼴·이미지·API 주소를 쓰면 `deploy/nginx.conf` 의 `Content-Security-Policy` 에 추가하고 서버에도 반영
 - 수입 − 지출은 화면에서 **"합계"** 로 부른다 (2026-11-12, 기존 "수지")
 - 공유 가계부의 내 ‘나만 보기’ 거래: 달력은 포함, 홈 공유 카드·통계는 제외(D-27·D-28). 두 숫자가 다른 이유를 `features/transactions/PrivateSumNote` 로 본인에게만 안내한다 (API: 달력 `privateIncome/Expense`, 대시보드 카드 `myPrivateIncome/Expense`)
 - 거래 등록의 "저장하고 같은 날 계속 등록": 저장 후 날짜·구분·카테고리·결제자는 두고 금액·거래명·메모만 비워 같은 화면(`?date=`)에 머문다
@@ -259,6 +260,7 @@ node e2e/run.mjs
 | `v2.1.0-beta.7` | 예산 상위·세부 연결: 상위 = 세부 합계 + 여유분, 월 전체 = 카테고리 합계 + 여유분 (D-45) |
 | `v2.1.0-beta.8` | 거래 목록에서 여러 건 골라 공개 범위 한꺼번에 바꾸기 (D-46) |
 | `v2.1.0-beta.9` | 작은 화면 글자 겹침·줄바꿈 정리, 삼성 인터넷·Safari·네이버/카카오 앱 설치 안내 (D-47) |
+| `v2.1.0-beta.10` | 출시 전 보안 보강: 인코딩 주소 IP 제한 우회 차단, 초대 횟수 제한, 명세서 파일 메모리 상한, CSP 등 보안 헤더, 정산 상세의 볼 수 없게 된 거래 가리기 (D-48·D-49). 가입 이메일 인증, 만 14세 이상 확인, 개인정보처리방침 갱신 (D-50·D-51·D-52, V9) |
 
 ## 4. 단계별 구현 계획
 

@@ -36,6 +36,14 @@ public interface TransactionRepository extends JpaRepository<Transaction, Long>,
             """)
     Optional<Transaction> findVisible(@Param("bookId") Long bookId, @Param("id") Long id, @Param("userId") Long userId);
 
+    /** 주어진 거래 중 지금 요청자가 볼 수 있는 것의 id (정산 스냅샷에서 볼 수 없게 된 거래를 가릴 때) */
+    @Query("""
+            select t.id from Transaction t
+            where t.id in :ids and t.book.id = :bookId and t.deletedAt is null
+              and (t.visibility = com.sharedledger.domain.transaction.entity.Visibility.BOOK or t.author.id = :userId)
+            """)
+    List<Long> findVisibleIds(@Param("bookId") Long bookId, @Param("ids") Collection<Long> ids, @Param("userId") Long userId);
+
     /**
      * 공개 범위 일괄 변경용 (D-46): 요청자가 볼 수 있는 거래를 id 순으로 행 잠금한다.
      * 같은 순서로 잠가 동시 요청끼리 교착되지 않게 하고, 정산 생성({@link #findSettleableForUpdate})과도 직렬화된다.

@@ -11,6 +11,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.sharedledger.domain.audit.service.AuditLogService;
+import com.sharedledger.domain.auth.service.EmailVerificationPolicy;
 import com.sharedledger.domain.book.dto.BookResponse;
 import com.sharedledger.domain.book.entity.Book;
 import com.sharedledger.domain.book.entity.BookMember;
@@ -30,6 +31,8 @@ import com.sharedledger.domain.user.repository.UserRepository;
 import com.sharedledger.domain.user.service.UserReader;
 import com.sharedledger.global.error.BusinessException;
 import com.sharedledger.global.error.ErrorCode;
+import com.sharedledger.global.error.TooManyRequestsException;
+import com.sharedledger.global.security.ratelimit.FixedWindowCounter;
 
 import lombok.RequiredArgsConstructor;
 
@@ -48,6 +51,11 @@ public class InvitationService {
 
     private static final int DEFAULT_EXPIRES_DAYS = 7;
     private static final int MAX_CODE_ATTEMPTS = 5;
+    /**
+     * 이메일 지정 초대는 한 사람당 시간당 횟수를 제한한다. 없는 이메일이면 "가입하지 않은 사용자"라고 알려 주므로,
+     * 제한이 없으면 이메일 목록을 넣어 가입 여부를 대량으로 알아낼 수 있다 (실패한 시도도 센다)
+     */
+    static final int USER_INVITES_PER_HOUR = 20;
 
     private final BookInvitationRepository invitationRepository;
     private final BookMemberRepository bookMemberRepository;
@@ -56,6 +64,8 @@ public class InvitationService {
     private final UserReader userReader;
     private final InvitationCodeGenerator codeGenerator;
     private final AuditLogService auditLogService;
+    private final FixedWindowCounter rateCounter;
+    private final EmailVerificationPolicy emailVerificationPolicy;
     private final Clock clock;
 
     @Transactional
@@ -67,6 +77,12 @@ public class InvitationService {
         Instant now = clock.instant();
         int days = request.expiresInDays() == null ? DEFAULT_EXPIRES_DAYS : request.expiresInDays();
         Instant expiresAt = now.plus(Duration.ofDays(days));
+        if (request.type() == InviteType.USER) {
+            rateCounter.hit("invite:user:" + userId, USER_INVITES_PER_HOUR, Duration.ofHours(1), Duration.ofHours(1))
+                    .ifPresent(wait -> {
+                        throw new TooManyRequestsException(ErrorCode.TOO_MANY_REQUESTS, wait);
+                    });
+        }
         String code = newUniqueCode();
 
         BookInvitation invitation = switch (request.type()) {
@@ -163,8 +179,10 @@ public class InvitationService {
         if (email == null || email.isBlank()) {
             throw new BusinessException(ErrorCode.VALIDATION_FAILED, "초대할 사용자의 이메일을 입력해 주세요.");
         }
+        // 이메일 인증 전 계정은 그 이메일의 주인인지 모르므로 찾지 않는다 (D-50)
         User invitee = userRepository.findByEmailAndDeletedAtIsNull(User.normalizeEmail(email))
                 .filter(User::isActive)
+                .filter(emailVerificationPolicy::isSatisfiedBy)
                 .orElseThrow(() -> new BusinessException(ErrorCode.INVITEE_NOT_FOUND));
         boolean member = bookMemberRepository.findByBookIdAndUserId(book.getId(), invitee.getId())
                 .filter(BookMember::isActive).isPresent();

@@ -33,7 +33,12 @@ public final class OAuthDtos {
 
             @NotNull(message = "이용약관과 개인정보 수집·이용에 동의해 주세요.")
             @AssertTrue(message = "이용약관과 개인정보 수집·이용에 동의해 주세요.")
-            Boolean agreedToTerms
+            Boolean agreedToTerms,
+
+            /** 만 14세 이상 확인 (필수, D-51) */
+            @NotNull(message = "만 14세 이상만 가입할 수 있어요.")
+            @AssertTrue(message = "만 14세 이상만 가입할 수 있어요.")
+            Boolean atLeast14
     ) {
     }
 

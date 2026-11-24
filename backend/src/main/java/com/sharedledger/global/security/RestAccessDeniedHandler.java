@@ -3,6 +3,8 @@ package com.sharedledger.global.security;
 import java.io.IOException;
 
 import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.web.access.AccessDeniedHandler;
 import org.springframework.stereotype.Component;
 
@@ -22,6 +24,11 @@ public class RestAccessDeniedHandler implements AccessDeniedHandler {
     @Override
     public void handle(HttpServletRequest request, HttpServletResponse response,
                        AccessDeniedException accessDeniedException) throws IOException {
-        errorResponseWriter.write(response, ErrorCode.FORBIDDEN);
+        // 로그인은 했지만 이메일 인증 전이면 화면이 인증 안내로 바꿀 수 있게 따로 알린다 (D-50)
+        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        boolean unverified = authentication != null
+                && authentication.getPrincipal() instanceof AuthUser user
+                && !user.emailVerified();
+        errorResponseWriter.write(response, unverified ? ErrorCode.EMAIL_NOT_VERIFIED : ErrorCode.FORBIDDEN);
     }
 }

@@ -2,6 +2,7 @@ package com.sharedledger.domain.settlement;
 
 import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.hasSize;
+import static org.hamcrest.Matchers.nullValue;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -188,6 +189,35 @@ class BudgetAndSettlementIntegrationTest {
                     .andExpect(jsonPath("$.data.transfers[0].amount").value(15000));
             api.post(a, base + "/settlements/{id}/cancel", null, id)
                     .andExpect(jsonPath("$.error.code").value("INVALID_SETTLEMENT_STATUS"));
+        }
+
+        @Test
+        void 취소_뒤_나만_보기로_바꾸거나_삭제한_거래는_정산_상세에서_제목을_가린다() throws Exception {
+            Long id = TestApi.longValue(requestSettlement(a).andReturn(), "$.data.id");
+            api.post(a, base + "/settlements/{id}/cancel", null, id).andExpect(status().isOk());
+            String line = "$.data.transactions[?(@.transactionId == " + aTx + ")]";
+
+            long version = TestApi.longValue(api.get(a, base + "/transactions/{id}", aTx).andReturn(), "$.data.version");
+            api.put(a, base + "/transactions/{id}", withVersion(tx("EXPENSE", 30_000, Map.of("visibility", "PRIVATE", "categoryId", food)), version), aTx)
+                    .andExpect(status().isOk());
+
+            // 다른 구성원: 제목·카테고리를 가리고 금액·부담액(정산 기록)은 그대로
+            api.get(b, base + "/settlements/{id}", id)
+                    .andExpect(jsonPath(line + ".hidden").value(contains(true)))
+                    .andExpect(jsonPath(line + ".title").value(contains(nullValue())))
+                    .andExpect(jsonPath(line + ".categoryName").value(contains(nullValue())))
+                    .andExpect(jsonPath(line + ".amount").value(contains(30000)))
+                    .andExpect(jsonPath("$.data.transfers[0].amount").value(10000));
+            // 작성자 본인은 볼 수 있는 거래라 그대로
+            api.get(a, base + "/settlements/{id}", id)
+                    .andExpect(jsonPath(line + ".hidden").value(contains(false)))
+                    .andExpect(jsonPath(line + ".title").value(contains("EXPENSE-30000")));
+
+            // 삭제하면 작성자에게도 가린다
+            api.delete(a, base + "/transactions/{id}", aTx).andExpect(status().isOk());
+            api.get(a, base + "/settlements/{id}", id)
+                    .andExpect(jsonPath(line + ".hidden").value(contains(true)))
+                    .andExpect(jsonPath(line + ".title").value(contains(nullValue())));
         }
 
         @Test

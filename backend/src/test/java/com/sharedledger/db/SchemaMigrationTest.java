@@ -19,14 +19,14 @@ class SchemaMigrationTest {
             "users", "books", "book_invitations", "book_members", "categories", "payment_methods",
             "settlements", "recurring_transactions", "transactions", "transaction_shares",
             "settlement_members", "settlement_items", "settlement_transactions", "budgets",
-            "attachments", "notifications", "user_settings", "audit_logs", "refresh_tokens", "password_reset_tokens", "user_social_accounts",
+            "attachments", "notifications", "user_settings", "audit_logs", "refresh_tokens", "password_reset_tokens", "email_verification_tokens", "user_social_accounts",
             "import_batches", "merchant_category_rules", "book_hidden_categories", "budget_months");
 
     @Autowired
     private JdbcTemplate jdbc;
 
     @Test
-    void 설계한_25개_테이블이_ledger_스키마에_생성된다() {
+    void 설계한_26개_테이블이_ledger_스키마에_생성된다() {
         List<String> tables = jdbc.queryForList("""
                 SELECT table_name FROM information_schema.tables
                 WHERE table_schema = 'ledger' AND table_type = 'BASE TABLE'
@@ -41,7 +41,7 @@ class SchemaMigrationTest {
         List<Map<String, Object>> history = jdbc.queryForList(
                 "SELECT version, success FROM ledger.flyway_schema_history WHERE version IS NOT NULL ORDER BY installed_rank");
 
-        assertThat(history).extracting(row -> row.get("version")).containsExactly("1", "2", "3", "4", "5", "6", "7", "8");
+        assertThat(history).extracting(row -> row.get("version")).containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9");
         assertThat(history).allSatisfy(row -> assertThat(row.get("success")).isEqualTo(true));
     }
 

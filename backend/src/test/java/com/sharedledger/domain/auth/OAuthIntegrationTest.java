@@ -489,7 +489,7 @@ class OAuthIntegrationTest {
 
     private org.springframework.test.web.servlet.ResultActions signup(Cookie ticket, String nickname, boolean agreed) throws Exception {
         var request = post("/api/v1/auth/oauth/signup").contentType(MediaType.APPLICATION_JSON)
-                .content(objectMapper.writeValueAsString(Map.of("nickname", nickname, "agreedToTerms", agreed)));
+                .content(objectMapper.writeValueAsString(Map.of("nickname", nickname, "agreedToTerms", agreed, "atLeast14", true)));
         if (ticket != null) request.cookie(ticket);
         return mockMvc.perform(request);
     }

@@ -18,6 +18,7 @@ import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
+import com.sharedledger.global.security.AuthUser;
 import com.sharedledger.global.security.ErrorResponseWriter;
 import com.sharedledger.global.security.JwtAuthenticationFilter;
 import com.sharedledger.global.security.JwtProvider;
@@ -62,8 +63,17 @@ public class SecurityConfig {
             "/api/v1/auth/logout",
             "/api/v1/auth/password-reset/request",
             "/api/v1/auth/password-reset/confirm",
+            "/api/v1/auth/email-verification/confirm",
             "/api/v1/auth/oauth/signup"
     };
+
+    /**
+     * 이메일 인증 전(D-50)에도 쓸 수 있는 API — 인증 안내 화면에 필요한 것만.
+     * 나머지는 모두 EMAIL_VERIFIED 권한이 필요하다(없으면 403 EMAIL_NOT_VERIFIED).
+     */
+    private static final String[] UNVERIFIED_GET = {"/api/v1/users/me", "/api/v1/users/me/settings"};
+    private static final String[] UNVERIFIED_POST = {"/api/v1/auth/email-verification/resend"};
+    private static final String[] UNVERIFIED_DELETE = {"/api/v1/users/me"};
 
     private final RestAuthenticationEntryPoint authenticationEntryPoint;
     private final RestAccessDeniedHandler accessDeniedHandler;
@@ -91,7 +101,10 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, PUBLIC_GET).permitAll()
                         .requestMatchers(HttpMethod.POST, PUBLIC_POST).permitAll()
                         .requestMatchers("/error").permitAll()
-                        .anyRequest().authenticated())
+                        .requestMatchers(HttpMethod.GET, UNVERIFIED_GET).authenticated()
+                        .requestMatchers(HttpMethod.POST, UNVERIFIED_POST).authenticated()
+                        .requestMatchers(HttpMethod.DELETE, UNVERIFIED_DELETE).authenticated()
+                        .anyRequest().hasAuthority(AuthUser.EMAIL_VERIFIED_AUTHORITY))
                 .addFilterBefore(new AuthRateLimitFilter(authLimitCounter, errorResponseWriter, authLimitProperties),
                         UsernamePasswordAuthenticationFilter.class)
                 .addFilterBefore(new JwtAuthenticationFilter(jwtProvider), UsernamePasswordAuthenticationFilter.class)

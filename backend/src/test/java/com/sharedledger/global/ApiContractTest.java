@@ -20,6 +20,7 @@ import org.springframework.http.MediaType;
 import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.web.servlet.MockMvc;
 
+import com.sharedledger.global.security.AuthUser;
 import com.sharedledger.support.IntegrationTest;
 
 /** 공통 응답 형식, 예외 매핑, 보안 기본 정책, CORS 계약 검증 */
@@ -72,7 +73,7 @@ class ApiContractTest {
         }
 
         @Test
-        @WithMockUser
+        @WithMockUser(authorities = {"ROLE_USER", AuthUser.EMAIL_VERIFIED_AUTHORITY})
         void 인증된_사용자의_없는_경로는_404() throws Exception {
             mockMvc.perform(get("/api/v1/does-not-exist"))
                     .andExpect(status().isNotFound())
@@ -82,7 +83,7 @@ class ApiContractTest {
 
     @Nested
     @DisplayName("예외 처리")
-    @WithMockUser
+    @WithMockUser(authorities = {"ROLE_USER", AuthUser.EMAIL_VERIFIED_AUTHORITY})
     class ExceptionHandling {
 
         @Test

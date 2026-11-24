@@ -8,6 +8,7 @@ import { Button, ButtonLink } from '@/components/ui/Button'
 import { FormAlert } from '@/components/ui/FormAlert'
 import { ErrorState, LoadingState } from '@/components/ui/StateViews'
 import { TextField } from '@/components/ui/TextField'
+import { AGE_REQUIRED_MESSAGE, AgeCheck } from '@/features/auth/AgeCheck'
 import { ProviderLogo } from '@/features/auth/SocialLoginButtons'
 import { rememberLoginMethod } from '@/lib/lastLogin'
 import { validateNickname } from '@/lib/validation'
@@ -47,7 +48,8 @@ export function OAuthSignupPage() {
 function SignupForm({ info }: { info: OAuthSignupInfo }) {
   const [nickname, setNickname] = useState(info.nickname ?? '')
   const [agreed, setAgreed] = useState(false)
-  const [errors, setErrors] = useState<{ nickname?: string; agreedToTerms?: string }>({})
+  const [atLeast14, setAtLeast14] = useState(false)
+  const [errors, setErrors] = useState<{ nickname?: string; agreedToTerms?: string; atLeast14?: string }>({})
 
   const signup = useMutation({
     mutationFn: authApi.oauthSignup,
@@ -63,10 +65,11 @@ function SignupForm({ info }: { info: OAuthSignupInfo }) {
     const next = {
       nickname: validateNickname(nickname),
       agreedToTerms: agreed ? undefined : '이용약관과 개인정보 수집·이용에 동의해 주세요.',
+      atLeast14: atLeast14 ? undefined : AGE_REQUIRED_MESSAGE,
     }
     setErrors(next)
-    if (!next.nickname && !next.agreedToTerms) {
-      signup.mutate({ nickname: nickname.trim(), agreedToTerms: true })
+    if (!next.nickname && !next.agreedToTerms && !next.atLeast14) {
+      signup.mutate({ nickname: nickname.trim(), agreedToTerms: true, atLeast14: true })
     }
   }
 
@@ -128,6 +131,14 @@ function SignupForm({ info }: { info: OAuthSignupInfo }) {
           </label>
           {errors.agreedToTerms && <p id="agree-error" className="mt-1.5 text-sm text-expense">{errors.agreedToTerms}</p>}
         </div>
+        <AgeCheck
+          checked={atLeast14}
+          error={errors.atLeast14}
+          onChange={(checked) => {
+            setAtLeast14(checked)
+            setErrors((prev) => ({ ...prev, atLeast14: undefined }))
+          }}
+        />
 
         <Button type="submit" size="lg" fullWidth disabled={signup.isPending} className="mt-2">
           {signup.isPending ? '가입하는 중…' : '가입하고 시작하기'}

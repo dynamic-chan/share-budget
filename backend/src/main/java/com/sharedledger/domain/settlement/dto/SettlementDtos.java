@@ -43,10 +43,14 @@ public final class SettlementDtos {
     public record ShareLine(Long userId, String nickname, BigDecimal ratio, BigDecimal amount) {
     }
 
-    /** 정산 시점 스냅샷 (원본 거래가 이후 바뀌어도 그대로) */
+    /**
+     * 정산 시점 스냅샷 (원본 거래가 이후 바뀌어도 그대로).
+     * hidden: 원본 거래를 지금은 볼 수 없음(취소 뒤 "나만 보기"로 바뀌었거나 삭제됨) → 제목·카테고리를 비운다.
+     * 금액·부담액은 정산 기록이라 그대로 둔다 (D-48)
+     */
     public record TransactionLine(Long transactionId, String title, BigDecimal amount, LocalDate transactionDate,
                                   Long payerId, String payerNickname, String categoryName, ShareType shareType,
-                                  List<ShareLine> shares) {
+                                  List<ShareLine> shares, boolean hidden) {
     }
 
     /** canManage = 요청자 또는 ADMIN (완료·취소 가능 여부, 상태와 별개) */

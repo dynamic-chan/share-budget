@@ -40,6 +40,11 @@ public enum ErrorCode {
     PASSWORD_ALREADY_SET(HttpStatus.CONFLICT, "이미 비밀번호가 있습니다. 비밀번호 변경을 이용해 주세요."),
     PASSWORD_REQUIRES_EMAIL(HttpStatus.BAD_REQUEST, "이메일이 없는 계정은 비밀번호로 로그인할 수 없어 비밀번호를 만들 수 없습니다."),
 
+    // 가입 이메일 인증 (D-50)
+    EMAIL_NOT_VERIFIED(HttpStatus.FORBIDDEN, "이메일 인증을 마쳐야 쓸 수 있어요. 메일함의 인증 링크를 눌러 주세요."),
+    EMAIL_VERIFICATION_TOKEN_INVALID(HttpStatus.BAD_REQUEST, "링크가 만료되었거나 이미 사용되었습니다. 인증 메일을 다시 받아 주세요."),
+    EMAIL_VERIFICATION_TOO_SOON(HttpStatus.TOO_MANY_REQUESTS, "인증 메일을 방금 보냈어요."),
+
     // 간편 로그인 (V2, D-37·D-38). 콜백 오류는 /oauth/result?code=... 로 프론트에 전달된다
     OAUTH_PROVIDER_DISABLED(HttpStatus.NOT_FOUND, "지금은 사용할 수 없는 로그인 방법입니다."),
     OAUTH_STATE_INVALID(HttpStatus.BAD_REQUEST, "로그인 요청이 만료되었거나 올바르지 않습니다. 처음부터 다시 시도해 주세요."),
@@ -94,6 +99,7 @@ public enum ErrorCode {
     IMPORT_FILE_TOO_LARGE(HttpStatus.BAD_REQUEST, "파일이 너무 큽니다. 5MB 이하 파일만 올릴 수 있어요. 기간을 나눠 내려받아 주세요."),
     IMPORT_FILE_UNSUPPORTED(HttpStatus.BAD_REQUEST, "읽을 수 없는 형식입니다. 엑셀(xlsx·xls) 또는 CSV 파일을 올려 주세요."),
     IMPORT_FILE_UNREADABLE(HttpStatus.BAD_REQUEST, "파일을 읽지 못했습니다. 파일이 손상되지 않았는지 확인해 주세요."),
+    IMPORT_FILE_TOO_MUCH_DATA(HttpStatus.BAD_REQUEST, "파일에 내용이 너무 많아요. 필요한 시트만 남기거나 기간을 나눠 내려받아 주세요."),
     IMPORT_FILE_ENCRYPTED(HttpStatus.BAD_REQUEST, "비밀번호가 걸린 파일입니다. 엑셀에서 비밀번호를 해제하고 저장한 뒤 다시 올려 주세요."),
     IMPORT_INVALID_MAPPING(HttpStatus.BAD_REQUEST, "날짜·내용·금액 열을 확인해 주세요."),
     IMPORT_NO_ROWS(HttpStatus.BAD_REQUEST, "가져올 내역이 없습니다."),

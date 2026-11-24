@@ -1,0 +1,6 @@
+// 첫 화면을 그리기 전에 <html> 에 표시만 붙인다 (보안 헤더 CSP 가 인라인 스크립트를 막으므로 파일로 둔다)
+// m-enter: 첫 화면 글자 등장 효과(700ms 뒤 m-enter-done) / mo-js: 움직임 모듈 대기(2.5초 뒤 mo-safe 로 모두 표시)
+document.documentElement.classList.add('m-enter')
+setTimeout(() => document.documentElement.classList.add('m-enter-done'), 700)
+document.documentElement.classList.add('mo-js')
+setTimeout(() => document.documentElement.classList.add('mo-safe'), 2500)

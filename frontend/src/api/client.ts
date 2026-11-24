@@ -87,7 +87,10 @@ apiClient.interceptors.response.use(
     const apiError = toApiError(error)
     const config = axios.isAxiosError(error) ? error.config : undefined
 
-    if (apiError.status === 401 && config && !config.skipAuthRefresh && !config._retried) {
+    // 401: Access Token 만료. 403 EMAIL_NOT_VERIFIED: 인증 전에 받은 토큰일 수 있다(다른 탭에서 인증, D-50)
+    // — 둘 다 재발급 후 한 번 재시도한다. 여전히 인증 전이면 새 사용자 정보로 인증 안내 화면이 열린다
+    const retryable = apiError.status === 401 || apiError.code === 'EMAIL_NOT_VERIFIED'
+    if (retryable && config && !config.skipAuthRefresh && !config._retried) {
       if (await refreshSession()) {
         config._retried = true
         return apiClient.request(config)

@@ -1,6 +1,7 @@
 package com.sharedledger.global.security;
 
 import java.io.IOException;
+import java.util.ArrayList;
 import java.util.List;
 
 import org.springframework.http.HttpHeaders;
@@ -33,8 +34,12 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         String header = request.getHeader(HttpHeaders.AUTHORIZATION);
         if (header != null && header.startsWith(BEARER_PREFIX)) {
             jwtProvider.parse(header.substring(BEARER_PREFIX.length()).trim()).ifPresent(user -> {
-                var authentication = new UsernamePasswordAuthenticationToken(
-                        user, null, List.of(new SimpleGrantedAuthority("ROLE_" + user.role().name())));
+                List<SimpleGrantedAuthority> authorities = new ArrayList<>();
+                authorities.add(new SimpleGrantedAuthority("ROLE_" + user.role().name()));
+                if (user.emailVerified()) {
+                    authorities.add(new SimpleGrantedAuthority(AuthUser.EMAIL_VERIFIED_AUTHORITY));
+                }
+                var authentication = new UsernamePasswordAuthenticationToken(user, null, authorities);
                 SecurityContextHolder.getContext().setAuthentication(authentication);
             });
         }

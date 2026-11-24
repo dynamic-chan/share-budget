@@ -25,6 +25,7 @@ import com.sharedledger.domain.auth.oauth.service.OAuthFlowTokens.FlowState;
 import com.sharedledger.domain.auth.oauth.service.OAuthFlowTokens.Mode;
 import com.sharedledger.domain.auth.oauth.service.OAuthFlowTokens.SignupTicket;
 import com.sharedledger.domain.auth.service.AccountRegistrar;
+import com.sharedledger.domain.auth.service.EmailVerificationPolicy;
 import com.sharedledger.domain.auth.service.ClientInfo;
 import com.sharedledger.domain.auth.service.SessionIssuer;
 import com.sharedledger.domain.auth.service.SessionIssuer.AuthSession;
@@ -61,12 +62,14 @@ public class OAuthService {
     private final AuditLogService auditLogService;
     private final Clock clock;
     private final TransactionTemplate tx;
+    private final EmailVerificationPolicy emailVerificationPolicy;
 
     @SuppressWarnings("java:S107")
     public OAuthService(OAuthClientRegistry registry, OAuthFlowTokens tokens, OAuthProperties properties,
                         UserSocialAccountRepository socialAccountRepository, UserRepository userRepository,
                         AccountRegistrar accountRegistrar, SessionIssuer sessionIssuer, AuditLogService auditLogService,
-                        Clock clock, PlatformTransactionManager transactionManager) {
+                        Clock clock, PlatformTransactionManager transactionManager,
+                        EmailVerificationPolicy emailVerificationPolicy) {
         this.registry = registry;
         this.tokens = tokens;
         this.properties = properties;
@@ -77,6 +80,7 @@ public class OAuthService {
         this.auditLogService = auditLogService;
         this.clock = clock;
         this.tx = new TransactionTemplate(transactionManager);
+        this.emailVerificationPolicy = emailVerificationPolicy;
     }
 
     /** 제공자 동의 화면 주소 + 브라우저에 맡길 흐름 쿠키 값 */
@@ -184,7 +188,9 @@ public class OAuthService {
     private Outcome link(FlowState flow, SocialProfile profile) {
         Optional<User> user = Optional.ofNullable(flow.userId())
                 .flatMap(userRepository::findById)
-                .filter(User::isActive);
+                .filter(User::isActive)
+                // 이메일 인증 전 계정에는 소셜 로그인을 붙이지 않는다 (D-50 — 시작 API 도 막혀 있다)
+                .filter(emailVerificationPolicy::isSatisfiedBy);
         if (user.isEmpty()) {
             return new Failed(ErrorCode.OAUTH_STATE_INVALID, flow.next());
         }
@@ -230,7 +236,7 @@ public class OAuthService {
             throw new BusinessException(ErrorCode.OAUTH_EMAIL_IN_USE);
         }
 
-        User user = User.createSocial(ticket.verifiedEmail(), nickname.trim());
+        User user = User.createSocial(ticket.verifiedEmail(), nickname.trim(), clock.instant());
         accountRegistrar.register(user, Map.of("provider", ticket.provider().name()));
         socialAccountRepository.saveAndFlush(UserSocialAccount.link(user, ticket.provider(), ticket.providerUserId(),
                 ticket.verifiedEmail(), clock.instant()));

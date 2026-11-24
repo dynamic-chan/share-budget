@@ -242,7 +242,8 @@ sudo certbot renew --dry-run                                      # 자동 갱�
 | SPA 경로 | `https://…/books/1/calendar` 직접 접속 | 화면 표시 (404 아님) |
 | 소개 랜딩 | 로그아웃 상태로 `https://ledger.example.com/` | `/landing/index.html` 로 이동 (정적 파일, `frontend/dist/landing/`) |
 | 비밀번호 재설정 메일 | 로그인 화면 → 비밀번호를 잊으셨나요? → 내 이메일 | 메일 도착, 링크가 `https://…/reset-password#token=` 로 열림 |
-| 약관 화면 | `https://…/terms`, `/privacy` | 운영자·연락처가 실제 값 |
+| 가입 이메일 인증 (D-50) | 새 이메일로 가입 | "이메일을 인증해 주세요" 화면, 메일 도착, 링크가 `https://…/verify-email#token=` 로 열리고 누르면 가계부가 열림 |
+| 약관 화면 | `https://…/terms`, `/privacy` | 운영자·연락처가 실제 값, 시행일이 실제 배포일과 맞음 |
 | 간편 로그인 (키를 넣은 경우, §0.6) | 로그인 화면 → 카카오로 계속하기 | 동의 후 앱으로 돌아와 처음이면 가입 화면, 다음부터 바로 로그인. 설정 > 로그인 수단에 연결 표시 |
 
 E2E 점검(`node e2e/run.mjs`)은 테스트 계정을 만들므로 **운영에 돌리지 않는다.** 스테이징이 있다면 `E2E_BASE_URL=https://staging… node e2e/run.mjs`.
@@ -253,7 +254,7 @@ E2E 점검(`node e2e/run.mjs`)은 테스트 계정을 만들므로 **운영에 �
 
 | 항목 | 결과 |
 |---|---|
-| 필수 비밀값 누락 | `JWT_SECRET` 이 없으면 "JWT_SECRET 환경변수가 설정되지 않았습니다"로 **기동 실패** (잘못된 값으로 뜨지 않음). `MAIL_HOST` 가 없어도 기동 실패 (재설정 링크가 로그에 남지 않게, D-31) |
+| 필수 비밀값 누락 | `JWT_SECRET` 이 없으면 "JWT_SECRET 환경변수가 설정되지 않았습니다"로 **기동 실패** (잘못된 값으로 뜨지 않음). `MAIL_HOST` 가 없어도 기동 실패 (재설정 링크가 로그에 남지 않게, D-31). 메일 설정이 있어야 가입 이메일 인증(D-50)이 켜진다 — 개발처럼 메일 설정이 없으면 가입 즉시 인증된 것으로 본다 |
 | Flyway | 기존 스키마면 "Schema ledger is up to date", 새 DB 면 V1~ 적용 |
 | Swagger / OpenAPI | `/swagger-ui.html`, `/v3/api-docs` 404 |
 | 헬스체크 | `/actuator/health` → `{"status":"UP"}` (상세 정보 비노출) |
@@ -309,12 +310,14 @@ Supabase Pro 플랜은 일일 자동 백업을 제공한다 (대시보드 → Da
 - [ ] Supabase Data API 비활성화, 네트워크 제한, Pro 플랜 백업
 - [ ] 로그인 무차별 대입 방어(D-29)는 **서버 메모리** 기준 — 백엔드를 여러 대로 늘리면 Redis 등으로 이전 필요
 - [ ] `JWT_SECRET` 을 바꾸면 발급된 Access Token(30분)이 모두 무효가 된다. Refresh Token 은 DB 기반이라 영향 없음 → 사용자는 자동 재발급으로 계속 사용
-- [ ] 모니터링: `/actuator/health` 를 서버 안에서 주기 확인, `journalctl -u shared-ledger` 로그
+- [ ] 모니터링: `/actuator/health` 를 서버 안에서 주기 확인, `journalctl -u shared-ledger` 로그. 밖에서는 `GET /api/v1/system/ping`(200) 을 업타임 감시 서비스에 등록
+- [ ] 가입 이메일 인증(D-50, V9): 배포 전 DB 백업(§7.1). 배포하면 기존 이메일 가입자 중 메일 소유가 확인되지 않은 계정(간편 로그인 연결 없음)은 다음 로그인 때 인증 메일을 받고, 인증할 때까지 "이메일을 인증해 주세요" 화면만 본다. Gmail 일일 발송 한도(무료 약 500통)를 넘지 않는지 가입 추이를 본다
+- [ ] 보안 헤더(D-49): `curl -sI https://<도메인>/ | grep -iE 'content-security|permissions-policy|server:'` → CSP·Permissions-Policy 가 있고 `Server: nginx` 에 버전이 없어야 한다. `deploy/nginx.conf`·`deploy/shared-ledger.service` 를 바꾼 배포는 서버의 설정 파일에도 같은 부분을 옮기고 `sudo nginx -t && sudo systemctl reload nginx` / `sudo systemctl daemon-reload && sudo systemctl restart shared-ledger`
 
 ## 9. 아직 하지 않은 것 (필요 시)
 
+- 인증하지 않은 가입 계정 정리 — 지금은 남의 이메일로 가입해 둔 계정이 그 이메일을 차지한다. 진짜 주인은 비밀번호 재설정으로 되찾을 수 있다(D-50). 일정 기간 인증하지 않은 계정을 지우는 작업은 필요해지면 추가
 - 컨테이너(Docker) 이미지 — 이 개발 PC 에서 Docker 를 쓸 수 없어 만들지 않았다
 - CI/CD 파이프라인 (빌드·테스트·배포 자동화)
-- Content-Security-Policy 헤더 — `index.html` 의 테마 인라인 스크립트 해시와 외부 폰트(Google Fonts, jsDelivr) 허용 목록을 함께 정해야 한다
 - 영수증 첨부용 Supabase Storage (D-14, MVP 이후)
 - 랜딩 페이지 `<link rel="canonical">` 와 `og:url` — 운영 도메인 확정 후 `frontend/public/landing/index.html` 에 추가 (D-30)
