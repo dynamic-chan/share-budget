@@ -15,6 +15,8 @@ export interface SignupBody {
   nickname: string
   /** 이용약관·개인정보 수집·이용 동의 (필수, D-32) */
   agreedToTerms: boolean
+  /** 만 14세 이상 확인 (필수, D-51) */
+  atLeast14: boolean
 }
 
 /** 간편 로그인 가입 화면 정보 (가입 티켓 쿠키 기준, D-37) */
@@ -48,12 +50,17 @@ export const authApi = {
   /** 메일 링크의 토큰으로 새 비밀번호 설정. 성공하면 모든 기기에서 로그아웃된다 */
   confirmPasswordReset: (body: { token: string; newPassword: string }) =>
     request<null>({ method: 'POST', url: '/auth/password-reset/confirm', data: body, skipAuthRefresh: true }),
+  /** 메일 링크의 토큰으로 이메일 인증 (D-50). 로그인하지 않은 브라우저에서도 호출할 수 있다 */
+  confirmEmailVerification: (token: string) =>
+    request<null>({ method: 'POST', url: '/auth/email-verification/confirm', data: { token }, skipAuthRefresh: true }),
+  /** 인증 메일 다시 보내기 (로그인 필요). 60초 간격·시간당 5회를 넘으면 429 */
+  resendEmailVerification: () => request<null>({ method: 'POST', url: '/auth/email-verification/resend' }),
 
   /** 키가 설정된 간편 로그인 제공자 */
   oauthProviders: () =>
     request<{ provider: OAuthProviderId; label: string }[]>({ method: 'GET', url: '/auth/oauth/providers', skipAuthRefresh: true }),
   oauthSignupInfo: () => request<OAuthSignupInfo>({ method: 'GET', url: '/auth/oauth/signup', skipAuthRefresh: true }),
-  oauthSignup: (body: { nickname: string; agreedToTerms: boolean }) =>
+  oauthSignup: (body: { nickname: string; agreedToTerms: boolean; atLeast14: boolean }) =>
     request<AuthResponse>({ method: 'POST', url: '/auth/oauth/signup', data: body, skipAuthRefresh: true }),
 }
 

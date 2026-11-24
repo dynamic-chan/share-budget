@@ -173,7 +173,7 @@ class PasswordResetIntegrationTest {
     void 가입하려면_약관_동의가_필요하고_동의한_버전이_저장된다() throws Exception {
         mockMvc.perform(post("/api/v1/auth/signup")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(json(Map.of("email", "noagree@example.com", "password", TestApi.PASSWORD, "nickname", "미동의"))))
+                        .content(json(Map.of("email", "noagree@example.com", "password", TestApi.PASSWORD, "nickname", "미동의", "atLeast14", true))))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.error.fieldErrors[0].field").value("agreedToTerms"));
 

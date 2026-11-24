@@ -11,6 +11,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.sharedledger.domain.audit.service.AuditLogService;
+import com.sharedledger.domain.auth.service.EmailVerificationPolicy;
 import com.sharedledger.domain.book.dto.BookResponse;
 import com.sharedledger.domain.book.entity.Book;
 import com.sharedledger.domain.book.entity.BookMember;
@@ -64,6 +65,7 @@ public class InvitationService {
     private final InvitationCodeGenerator codeGenerator;
     private final AuditLogService auditLogService;
     private final FixedWindowCounter rateCounter;
+    private final EmailVerificationPolicy emailVerificationPolicy;
     private final Clock clock;
 
     @Transactional
@@ -177,8 +179,10 @@ public class InvitationService {
         if (email == null || email.isBlank()) {
             throw new BusinessException(ErrorCode.VALIDATION_FAILED, "초대할 사용자의 이메일을 입력해 주세요.");
         }
+        // 이메일 인증 전 계정은 그 이메일의 주인인지 모르므로 찾지 않는다 (D-50)
         User invitee = userRepository.findByEmailAndDeletedAtIsNull(User.normalizeEmail(email))
                 .filter(User::isActive)
+                .filter(emailVerificationPolicy::isSatisfiedBy)
                 .orElseThrow(() -> new BusinessException(ErrorCode.INVITEE_NOT_FOUND));
         boolean member = bookMemberRepository.findByBookIdAndUserId(book.getId(), invitee.getId())
                 .filter(BookMember::isActive).isPresent();

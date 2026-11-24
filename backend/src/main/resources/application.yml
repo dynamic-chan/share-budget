@@ -113,6 +113,11 @@ app:
     ttl: 30m
     resend-after: 60s    # 같은 계정으로 다시 보내기까지
     max-per-hour: 5
+  # 가입 이메일 인증 (D-50). SMTP 가 없는 개발 환경에서는 인증을 받지 않는다
+  email-verification:
+    ttl: 24h
+    resend-after: 60s    # 같은 계정으로 다시 보내기까지
+    max-per-hour: 5
   # 간편 로그인 (D-37). 클라이언트 ID 가 비어 있는 제공자는 꺼진다. 등록 절차: docs/DEPLOYMENT.md
   oauth:
     public-url: ${APP_PUBLIC_URL:http://localhost:5173}

@@ -19,6 +19,7 @@ public class SessionIssuer {
     private final JwtProvider jwtProvider;
     private final RefreshTokenService refreshTokenService;
     private final UserReader userReader;
+    private final EmailVerificationPolicy emailVerificationPolicy;
 
     public record AuthSession(String accessToken, long expiresIn, UserResponse user, IssuedRefreshToken refreshToken) {
     }
@@ -31,7 +32,8 @@ public class SessionIssuer {
 
     /** 회전으로 받은 Refresh Token 에 새 Access Token 을 붙인다. */
     public AuthSession withRefreshToken(User user, IssuedRefreshToken refreshToken) {
-        String accessToken = jwtProvider.createAccessToken(user.getId(), user.getRole());
+        String accessToken = jwtProvider.createAccessToken(user.getId(), user.getRole(),
+                emailVerificationPolicy.isSatisfiedBy(user));
         return new AuthSession(accessToken, jwtProvider.accessTtlSeconds(), userReader.toResponse(user), refreshToken);
     }
 }

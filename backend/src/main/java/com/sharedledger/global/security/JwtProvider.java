@@ -24,6 +24,8 @@ public class JwtProvider {
 
     private static final int MIN_SECRET_BYTES = 32;
     private static final String ROLE_CLAIM = "role";
+    /** 이메일 인증을 마쳤는지 (D-50). 이 값이 없는 예전 토큰은 인증된 것으로 본다 — 길어야 Access Token 수명 동안 */
+    private static final String EMAIL_VERIFIED_CLAIM = "ev";
 
     private final JwtProperties properties;
     private final Clock clock;
@@ -58,12 +60,13 @@ public class JwtProvider {
         return Keys.hmacShaKeyFor(bytes);
     }
 
-    public String createAccessToken(Long userId, UserRole role) {
+    public String createAccessToken(Long userId, UserRole role, boolean emailVerified) {
         Instant now = clock.instant();
         return Jwts.builder()
                 .issuer(properties.issuer())
                 .subject(String.valueOf(userId))
                 .claim(ROLE_CLAIM, role.name())
+                .claim(EMAIL_VERIFIED_CLAIM, emailVerified)
                 .issuedAt(Date.from(now))
                 .expiration(Date.from(now.plus(properties.accessTtl())))
                 .signWith(key)
@@ -74,9 +77,11 @@ public class JwtProvider {
     public Optional<AuthUser> parse(String token) {
         try {
             Claims claims = parser.parseSignedClaims(token).getPayload();
+            Boolean emailVerified = claims.get(EMAIL_VERIFIED_CLAIM, Boolean.class);
             return Optional.of(new AuthUser(
                     Long.valueOf(claims.getSubject()),
-                    UserRole.valueOf(claims.get(ROLE_CLAIM, String.class))));
+                    UserRole.valueOf(claims.get(ROLE_CLAIM, String.class)),
+                    emailVerified == null || emailVerified));
         } catch (JwtException | IllegalArgumentException | NullPointerException e) {
             return Optional.empty();
         }

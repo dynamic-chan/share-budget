@@ -6,8 +6,13 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.Base64;
+import java.util.Date;
 
 import org.junit.jupiter.api.Test;
+
+import io.jsonwebtoken.Jwts;
+import io.jsonwebtoken.io.Decoders;
+import io.jsonwebtoken.security.Keys;
 
 import com.sharedledger.domain.user.entity.UserRole;
 import com.sharedledger.support.MutableClock;
@@ -23,15 +28,36 @@ class JwtProviderTest {
 
     @Test
     void 발급한_토큰을_검증하면_사용자_id와_역할을_돌려준다() {
-        String token = provider.createAccessToken(42L, UserRole.USER);
+        String token = provider.createAccessToken(42L, UserRole.USER, true);
 
-        assertThat(provider.parse(token)).contains(new AuthUser(42L, UserRole.USER));
+        assertThat(provider.parse(token)).contains(new AuthUser(42L, UserRole.USER, true));
         assertThat(provider.accessTtlSeconds()).isEqualTo(1800);
     }
 
     @Test
+    void 이메일_인증_전이면_토큰에_남긴다() {
+        String token = provider.createAccessToken(7L, UserRole.USER, false);
+
+        assertThat(provider.parse(token)).contains(new AuthUser(7L, UserRole.USER, false));
+    }
+
+    @Test
+    void 인증_여부가_없는_예전_토큰은_인증된_것으로_본다() {
+        String legacy = Jwts.builder()
+                .issuer("shared-ledger")
+                .subject("8")
+                .claim("role", "USER")
+                .issuedAt(Date.from(clock.instant()))
+                .expiration(Date.from(clock.instant().plus(Duration.ofMinutes(5))))
+                .signWith(Keys.hmacShaKeyFor(Decoders.BASE64.decode(SECRET)))
+                .compact();
+
+        assertThat(provider.parse(legacy)).contains(new AuthUser(8L, UserRole.USER, true));
+    }
+
+    @Test
     void 만료된_토큰은_거부한다() {
-        String token = provider.createAccessToken(1L, UserRole.USER);
+        String token = provider.createAccessToken(1L, UserRole.USER, true);
 
         clock.advance(Duration.ofMinutes(31));
 
@@ -40,7 +66,7 @@ class JwtProviderTest {
 
     @Test
     void 페이로드를_바꾼_토큰은_서명_검증에_실패한다() {
-        String[] parts = provider.createAccessToken(1L, UserRole.USER).split("\\.");
+        String[] parts = provider.createAccessToken(1L, UserRole.USER, true).split("\\.");
         String forgedPayload = Base64.getUrlEncoder().withoutPadding().encodeToString(
                 "{\"iss\":\"shared-ledger\",\"sub\":\"999\",\"role\":\"SYSTEM_ADMIN\",\"exp\":4102444800}"
                         .getBytes(StandardCharsets.UTF_8));
@@ -51,14 +77,14 @@ class JwtProviderTest {
     @Test
     void 다른_키로_서명한_토큰은_거부한다() {
         String foreign = new JwtProvider(properties(OTHER_SECRET, "shared-ledger"), clock)
-                .createAccessToken(1L, UserRole.USER);
+                .createAccessToken(1L, UserRole.USER, true);
 
         assertThat(provider.parse(foreign)).isEmpty();
     }
 
     @Test
     void 발급자가_다르면_거부한다() {
-        String foreign = new JwtProvider(properties(SECRET, "someone-else"), clock).createAccessToken(1L, UserRole.USER);
+        String foreign = new JwtProvider(properties(SECRET, "someone-else"), clock).createAccessToken(1L, UserRole.USER, true);
 
         assertThat(provider.parse(foreign)).isEmpty();
     }
