@@ -6,6 +6,7 @@ import org.springframework.transaction.event.TransactionPhase;
 import org.springframework.transaction.event.TransactionalEventListener;
 
 import com.sharedledger.global.mail.MailService;
+import com.sharedledger.global.util.LogMasking;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -42,7 +43,7 @@ public class PasswordResetMailer {
             mailService.send(event.email(), "[같이가] 비밀번호 재설정 안내", text);
         } catch (RuntimeException e) {
             // 응답은 이미 나갔다. 사용자는 다시 요청할 수 있으므로 기록만 남긴다
-            log.error("비밀번호 재설정 메일 발송 실패: to={}", event.email(), e);
+            log.error("비밀번호 재설정 메일 발송 실패: to={}", LogMasking.email(event.email()), e);
         }
     }
 }

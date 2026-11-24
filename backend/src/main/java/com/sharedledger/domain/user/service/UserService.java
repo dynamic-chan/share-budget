@@ -22,6 +22,7 @@ import com.sharedledger.domain.book.entity.BookMember;
 import com.sharedledger.domain.book.entity.MemberRole;
 import com.sharedledger.domain.book.entity.MemberStatus;
 import com.sharedledger.domain.book.repository.BookMemberRepository;
+import com.sharedledger.domain.book.repository.BookRepository;
 import com.sharedledger.domain.transaction.imports.repository.MerchantCategoryRuleRepository;
 import com.sharedledger.domain.user.dto.UserRequests;
 import com.sharedledger.domain.user.dto.UserResponse;
@@ -42,6 +43,7 @@ public class UserService {
     private final UserReader userReader;
     private final UserSettingRepository userSettingRepository;
     private final BookMemberRepository bookMemberRepository;
+    private final BookRepository bookRepository;
     private final PasswordEncoder passwordEncoder;
     private final RefreshTokenService refreshTokenService;
     private final SessionIssuer sessionIssuer;
@@ -120,6 +122,14 @@ public class UserService {
             throw new BusinessException(ErrorCode.PASSWORD_MISMATCH);
         }
 
+        // 나가기·강등·다른 관리자의 탈퇴와 동시에 일어나 관리자가 0명이 되지 않도록 공유 가계부 행을 잠근 뒤 다시 확인한다.
+        // 여러 가계부를 잠그므로 교착을 피하려고 id 순서로 잠근다
+        bookMemberRepository.findActiveWithBookByUserId(userId).stream()
+                .map(BookMember::getBook)
+                .filter(book -> !book.isPersonal())
+                .map(Book::getId)
+                .sorted()
+                .forEach(bookRepository::findActiveByIdForUpdate);
         List<BookMember> memberships = bookMemberRepository.findActiveWithBookByUserId(userId);
         List<String> needsTransfer = new ArrayList<>();
         for (BookMember membership : memberships) {

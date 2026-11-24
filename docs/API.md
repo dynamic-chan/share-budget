@@ -75,7 +75,7 @@
 | 409 | LAST_ADMIN | 마지막 ADMIN 나가기/강등 |
 | 409 | CONCURRENT_MODIFICATION | 낙관적 락 충돌 |
 | 429 | LOGIN_TEMPORARILY_LOCKED | 로그인 실패 반복으로 일시 잠금 (D-29). `Retry-After` 헤더(초), 메시지에 남은 시간 |
-| 429 | TOO_MANY_REQUESTS | IP 별 인증 API 호출 한도 초과 (D-29, 재설정 요청·확인 포함 D-31). `Retry-After` 헤더 |
+| 429 | TOO_MANY_REQUESTS | IP 별 인증 API 호출 한도 초과 (D-29, 재설정 요청·확인 포함 D-31), 이메일 지정 초대 시간당 20회 초과, 명세서 읽기 대기 초과 (D-49). `Retry-After` 헤더 |
 | 410 | INVITATION_EXPIRED | 초대 만료·회수·사용 횟수 소진·응답 완료·가계부 삭제 |
 | 404 | INVITATION_NOT_FOUND | 없는 코드 또는 남에게 보낸 USER 초대 |
 | 404 | INVITEE_NOT_FOUND | USER 초대 대상 이메일 미가입 |
@@ -85,6 +85,7 @@
 | 409 | ALREADY_INVITED | 대기 중인 USER 초대가 이미 있음 |
 | 400 | IMPORT_FILE_EMPTY / IMPORT_FILE_TOO_LARGE | 가져오기 파일 없음 / 5MB 초과 (D-35) |
 | 400 | IMPORT_FILE_UNSUPPORTED / IMPORT_FILE_UNREADABLE / IMPORT_FILE_ENCRYPTED | 엑셀·CSV 가 아님 / 손상 / 암호 걸린 파일 |
+| 400 | IMPORT_FILE_TOO_MUCH_DATA | 엑셀 파일 전체 셀 30만 개·글자 400만 자 초과 (D-49) |
 | 400 | IMPORT_INVALID_MAPPING | 직접 고른 열·시트·머리글 줄이 표 범위 밖이거나 날짜·내용·금액 열이 빠짐 |
 | 400 | IMPORT_NO_ROWS / IMPORT_TOO_MANY_ROWS | 가져올 줄 없음(이미 모두 가져온 경우 포함) / 한 번에 500건 초과 |
 | 404 | IMPORT_NOT_FOUND | 없는 묶음 **또는 남이 가져온 묶음** |
@@ -148,7 +149,7 @@
 ### 4.6 초대 (D-12)
 | 상태 | 메서드 | 경로 | 권한 | 설명 |
 |---|---|---|---|---|
-| ✅ | POST | /books/{bookId}/invitations | 🛡 | 초대 생성 `{type: CODE\|USER, email?, maxUses?(1~100), expiresInDays?(1~30, 기본 7)}` → code (링크는 프론트가 `/invite/{code}` 로 구성) |
+| ✅ | POST | /books/{bookId}/invitations | 🛡 | 초대 생성 `{type: CODE\|USER, email?, maxUses?(1~100), expiresInDays?(1~30, 기본 7)}` → code (링크는 프론트가 `/invite/{code}` 로 구성). USER 초대는 한 사람당 시간당 20회(실패 포함, 넘으면 429 — D-49) |
 | ✅ | GET | /books/{bookId}/invitations | 🛡 | 사용 가능한 초대 목록 (PENDING·미만료) |
 | ✅ | DELETE | /books/{bookId}/invitations/{invitationId} | 🛡 | 초대 회수 |
 | ✅ | GET | /invitations/{code} | 👤 | 초대 미리보기(가계부명, 초대자, 구성원 수, alreadyMember). 코드는 대소문자·하이픈·공백 무시 |
@@ -242,7 +243,7 @@
 | ✅ | GET | /books/{bookId}/settlements/preview?from=&to= | 👥 | 저장 없이 미리 계산 (미정산 BOOK 지출 대상) |
 | ✅ | POST | /books/{bookId}/settlements | 👥 | 정산 요청 `{from,to,previousSettlementId?}` → 대상 거래 잠금. 대상 없으면 400 NOTHING_TO_SETTLE |
 | ✅ | GET | /books/{bookId}/settlements | 👥 | 정산 이력(페이지) |
-| ✅ | GET | /books/{bookId}/settlements/{id} | 👥 | 상세(구성원 잔액, 송금 항목, 포함 거래 스냅샷, canManage) |
+| ✅ | GET | /books/{bookId}/settlements/{id} | 👥 | 상세(구성원 잔액, 송금 항목, 포함 거래 스냅샷, canManage). 지금 볼 수 없게 된 거래(취소 뒤 나만 보기·삭제)는 `hidden: true`, 제목·카테고리 null (D-48) |
 | ✅ | POST | /books/{bookId}/settlements/{id}/complete | 요청자·🛡 | 완료 처리 (REQUESTED 만, 아니면 409 INVALID_SETTLEMENT_STATUS) |
 | ✅ | POST | /books/{bookId}/settlements/{id}/cancel | 요청자·🛡 | 취소 `{reason}` (REQUESTED·COMPLETED) → 거래 잠금 해제, 기록 보존 |
 

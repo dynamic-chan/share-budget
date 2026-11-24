@@ -170,6 +170,25 @@ class InvitationIntegrationTest {
         }
 
         @Test
+        void 이메일_지정_초대는_한_사람당_시간당_20번까지만_시도할_수_있다() throws Exception {
+            // 없는 이메일로 가입 여부를 대량으로 알아내지 못하게 실패한 시도도 센다
+            for (int i = 0; i < 20; i++) {
+                api.post(admin, "/api/v1/books/{id}/invitations", Map.of("type", "USER", "email", "probe" + i + "@example.com"), bookId)
+                        .andExpect(status().isNotFound());
+            }
+            api.post(admin, "/api/v1/books/{id}/invitations", Map.of("type", "USER", "email", guest.email()), bookId)
+                    .andExpect(status().isTooManyRequests())
+                    .andExpect(jsonPath("$.error.code").value("TOO_MANY_REQUESTS"));
+            // 코드 초대는 영향 없음
+            api.createCodeInvitation(admin, bookId, null);
+
+            clock.advance(Duration.ofHours(1).plusSeconds(1));
+            TestUser later = api.relogin(admin);   // 접근 토큰(30분)이 만료됐으므로 다시 로그인
+            api.post(later, "/api/v1/books/{id}/invitations", Map.of("type", "USER", "email", guest.email()), bookId)
+                    .andExpect(status().isCreated());
+        }
+
+        @Test
         void 미가입_이메일_이미_구성원_중복_초대_이메일_누락은_거절한다() throws Exception {
             api.post(admin, "/api/v1/books/{id}/invitations", Map.of("type", "USER", "email", "nobody-x@example.com"), bookId)
                     .andExpect(status().isNotFound())

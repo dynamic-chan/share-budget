@@ -14,7 +14,8 @@ Group=ledger
 WorkingDirectory=/opt/shared-ledger
 # 비밀값(DB 비밀번호, JWT_SECRET)은 이 파일에만 둔다. 권한: chmod 600, 소유자 root
 EnvironmentFile=/etc/shared-ledger/backend.env
-ExecStart=/usr/bin/java -Xms256m -Xmx512m -Duser.timezone=UTC -jar /opt/shared-ledger/app.jar
+# 메모리가 바닥나면(OutOfMemoryError) 반쯤 고장 난 채로 버티지 않고 바로 끝낸다 → Restart=on-failure 로 5초 뒤 다시 뜬다
+ExecStart=/usr/bin/java -Xms256m -Xmx512m -XX:+ExitOnOutOfMemoryError -Duser.timezone=UTC -jar /opt/shared-ledger/app.jar
 # Spring Boot 정상 종료(SIGTERM) 시 종료 코드 143
 SuccessExitStatus=143
 TimeoutStopSec=30
@@ -26,6 +27,13 @@ NoNewPrivileges=true
 PrivateTmp=true
 ProtectSystem=strict
 ProtectHome=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+LockPersonality=true
+# MemoryDenyWriteExecute 는 켜지 않는다 — 자바 JIT 가 실행 코드를 메모리에 쓴다
 
 [Install]
 WantedBy=multi-user.target

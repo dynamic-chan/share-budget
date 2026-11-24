@@ -7,6 +7,7 @@ import java.util.Map;
 import java.util.Optional;
 
 import org.springframework.web.filter.OncePerRequestFilter;
+import org.springframework.web.util.UrlPathHelper;
 
 import com.sharedledger.domain.auth.oauth.entity.OAuthProvider;
 import com.sharedledger.global.error.ErrorCode;
@@ -26,6 +27,12 @@ public class AuthRateLimitFilter extends OncePerRequestFilter {
 
     private record Rule(String name, int limit, Duration window) {
     }
+
+    /**
+     * 규칙을 찾을 경로는 스프링이 컨트롤러를 고를 때처럼 퍼센트 인코딩을 풀고 ';' 뒤를 뗀 경로로 본다.
+     * 원래 주소(getRequestURI)로 보면 "/api/v1/auth/%6Cogin" 처럼 글자를 인코딩해 제한을 비켜 갈 수 있다.
+     */
+    private static final UrlPathHelper PATH_HELPER = new UrlPathHelper();
 
     private final FixedWindowCounter counter;
     private final ErrorResponseWriter errorResponseWriter;
@@ -58,13 +65,17 @@ public class AuthRateLimitFilter extends OncePerRequestFilter {
 
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request) {
-        return !enabled || !rules.containsKey(request.getMethod() + " " + request.getRequestURI());
+        return !enabled || !rules.containsKey(ruleKey(request));
+    }
+
+    private static String ruleKey(HttpServletRequest request) {
+        return request.getMethod() + " " + PATH_HELPER.getPathWithinApplication(request);
     }
 
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
             throws ServletException, IOException {
-        Rule rule = rules.get(request.getMethod() + " " + request.getRequestURI());
+        Rule rule = rules.get(ruleKey(request));
         Optional<Duration> blocked = counter.hit("rate:" + rule.name() + ":" + request.getRemoteAddr(),
                 rule.limit(), rule.window(), rule.window());
         if (blocked.isPresent()) {

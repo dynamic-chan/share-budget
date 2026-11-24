@@ -309,12 +309,12 @@ Supabase Pro 플랜은 일일 자동 백업을 제공한다 (대시보드 → Da
 - [ ] Supabase Data API 비활성화, 네트워크 제한, Pro 플랜 백업
 - [ ] 로그인 무차별 대입 방어(D-29)는 **서버 메모리** 기준 — 백엔드를 여러 대로 늘리면 Redis 등으로 이전 필요
 - [ ] `JWT_SECRET` 을 바꾸면 발급된 Access Token(30분)이 모두 무효가 된다. Refresh Token 은 DB 기반이라 영향 없음 → 사용자는 자동 재발급으로 계속 사용
-- [ ] 모니터링: `/actuator/health` 를 서버 안에서 주기 확인, `journalctl -u shared-ledger` 로그
+- [ ] 모니터링: `/actuator/health` 를 서버 안에서 주기 확인, `journalctl -u shared-ledger` 로그. 밖에서는 `GET /api/v1/system/ping`(200) 을 업타임 감시 서비스에 등록
+- [ ] 보안 헤더(D-49): `curl -sI https://<도메인>/ | grep -iE 'content-security|permissions-policy|server:'` → CSP·Permissions-Policy 가 있고 `Server: nginx` 에 버전이 없어야 한다. `deploy/nginx.conf`·`deploy/shared-ledger.service` 를 바꾼 배포는 서버의 설정 파일에도 같은 부분을 옮기고 `sudo nginx -t && sudo systemctl reload nginx` / `sudo systemctl daemon-reload && sudo systemctl restart shared-ledger`
 
 ## 9. 아직 하지 않은 것 (필요 시)
 
 - 컨테이너(Docker) 이미지 — 이 개발 PC 에서 Docker 를 쓸 수 없어 만들지 않았다
 - CI/CD 파이프라인 (빌드·테스트·배포 자동화)
-- Content-Security-Policy 헤더 — `index.html` 의 테마 인라인 스크립트 해시와 외부 폰트(Google Fonts, jsDelivr) 허용 목록을 함께 정해야 한다
 - 영수증 첨부용 Supabase Storage (D-14, MVP 이후)
 - 랜딩 페이지 `<link rel="canonical">` 와 `og:url` — 운영 도메인 확정 후 `frontend/public/landing/index.html` 에 추가 (D-30)

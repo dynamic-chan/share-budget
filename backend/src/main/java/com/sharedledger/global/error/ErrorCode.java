@@ -94,6 +94,7 @@ public enum ErrorCode {
     IMPORT_FILE_TOO_LARGE(HttpStatus.BAD_REQUEST, "파일이 너무 큽니다. 5MB 이하 파일만 올릴 수 있어요. 기간을 나눠 내려받아 주세요."),
     IMPORT_FILE_UNSUPPORTED(HttpStatus.BAD_REQUEST, "읽을 수 없는 형식입니다. 엑셀(xlsx·xls) 또는 CSV 파일을 올려 주세요."),
     IMPORT_FILE_UNREADABLE(HttpStatus.BAD_REQUEST, "파일을 읽지 못했습니다. 파일이 손상되지 않았는지 확인해 주세요."),
+    IMPORT_FILE_TOO_MUCH_DATA(HttpStatus.BAD_REQUEST, "파일에 내용이 너무 많아요. 필요한 시트만 남기거나 기간을 나눠 내려받아 주세요."),
     IMPORT_FILE_ENCRYPTED(HttpStatus.BAD_REQUEST, "비밀번호가 걸린 파일입니다. 엑셀에서 비밀번호를 해제하고 저장한 뒤 다시 올려 주세요."),
     IMPORT_INVALID_MAPPING(HttpStatus.BAD_REQUEST, "날짜·내용·금액 열을 확인해 주세요."),
     IMPORT_NO_ROWS(HttpStatus.BAD_REQUEST, "가져올 내역이 없습니다."),

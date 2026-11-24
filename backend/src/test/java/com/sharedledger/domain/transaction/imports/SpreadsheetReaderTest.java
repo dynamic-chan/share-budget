@@ -131,6 +131,36 @@ class SpreadsheetReaderTest {
                 .extracting("errorCode").isEqualTo(ErrorCode.IMPORT_FILE_UNREADABLE);
     }
 
+    @Test
+    void 시트가_너무_많으면_앞의_시트만_읽는다() throws Exception {
+        try (Workbook wb = new XSSFWorkbook(); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+            for (int i = 0; i < 30; i++) wb.createSheet("시트" + i).createRow(0).createCell(0).setCellValue("값");
+            wb.write(out);
+
+            assertThat(SpreadsheetReader.read(out.toByteArray())).hasSize(20);
+        }
+    }
+
+    @Test
+    void 파일_전체의_글자가_너무_많으면_읽다가_거절한다() throws Exception {
+        // 같은 긴 글자를 셀마다 참조하면 파일은 작아도 읽은 뒤 메모리는 셀 수만큼 커진다
+        String longText = "가".repeat(300);
+        for (Workbook wb : List.<Workbook>of(new XSSFWorkbook(), new HSSFWorkbook())) {
+            try (wb; ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+                Sheet sheet = wb.createSheet("많음");
+                for (int r = 0; r < 2_000; r++) {
+                    Row row = sheet.createRow(r);
+                    for (int c = 0; c < 10; c++) row.createCell(c).setCellValue(longText);
+                }
+                wb.write(out);
+
+                assertThatThrownBy(() -> SpreadsheetReader.read(out.toByteArray()))
+                        .isInstanceOf(ImportFileException.class)
+                        .extracting("errorCode").isEqualTo(ErrorCode.IMPORT_FILE_TOO_MUCH_DATA);
+            }
+        }
+    }
+
     private static byte[] workbook(Workbook wb) throws Exception {
         try (wb) {
             Sheet sheet = wb.createSheet("이용내역");

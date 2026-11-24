@@ -14,9 +14,13 @@ import java.util.concurrent.ConcurrentHashMap;
  */
 public class FixedWindowCounter {
 
+    /** 이 수를 넘으면 끝난 항목을 정리한다 */
     private static final int PURGE_THRESHOLD = 10_000;
+    /** 정리해도 이 수를 넘으면(여러 IP·계정으로 키를 마구 만드는 경우) 차단 중이 아닌 항목을 비운다 — 메모리 상한 */
+    static final int MAX_ENTRIES = 50_000;
 
-    private record Entry(Instant windowStart, int count, Instant blockedUntil) {
+    /** expiresAt: 구간 끝과 차단 끝 중 늦은 시각 — 이 뒤로는 지워도 결과가 같다 */
+    private record Entry(Instant windowStart, int count, Instant blockedUntil, Instant expiresAt) {
     }
 
     private final ConcurrentHashMap<String, Entry> entries = new ConcurrentHashMap<>();
@@ -44,13 +48,16 @@ public class FixedWindowCounter {
         purgeIfLarge();
         Instant now = clock.instant();
         Entry updated = entries.compute(key, (k, e) -> {
-            if (e != null && e.blockedUntil() != null && now.isBefore(e.blockedUntil())) {
+            if (isBlocked(e, now)) {
                 return e;
             }
             boolean expired = e == null || !now.isBefore(e.windowStart().plus(window));
             int count = expired ? 1 : e.count() + 1;
             Instant start = expired ? now : e.windowStart();
-            return new Entry(start, count, count > limit ? now.plus(block) : null);
+            Instant blockedUntil = count > limit ? now.plus(block) : null;
+            Instant windowEnd = start.plus(window);
+            Instant expiresAt = blockedUntil != null && blockedUntil.isAfter(windowEnd) ? blockedUntil : windowEnd;
+            return new Entry(start, count, blockedUntil, expiresAt);
         });
         return updated.blockedUntil() == null ? Optional.empty() : Optional.of(Duration.between(now, updated.blockedUntil()));
     }
@@ -59,14 +66,21 @@ public class FixedWindowCounter {
         entries.remove(key);
     }
 
-    /** 오래된 항목 정리 (메모리 무한 증가 방지) */
+    int size() {
+        return entries.size();
+    }
+
+    private static boolean isBlocked(Entry e, Instant now) {
+        return e != null && e.blockedUntil() != null && now.isBefore(e.blockedUntil());
+    }
+
+    /** 끝난 항목 정리 (메모리 무한 증가 방지) */
     private void purgeIfLarge() {
         if (entries.size() < PURGE_THRESHOLD) return;
         Instant now = clock.instant();
-        entries.entrySet().removeIf(en -> {
-            Entry e = en.getValue();
-            boolean blocked = e.blockedUntil() != null && now.isBefore(e.blockedUntil());
-            return !blocked && now.isAfter(e.windowStart().plus(Duration.ofHours(1)));
-        });
+        entries.entrySet().removeIf(en -> !now.isBefore(en.getValue().expiresAt()));
+        if (entries.size() <= MAX_ENTRIES) return;
+        // 그래도 많으면 진행 중인 횟수는 버리고 차단만 남긴다 (차단을 풀어 주지는 않는다)
+        entries.entrySet().removeIf(en -> !isBlocked(en.getValue(), now));
     }
 }

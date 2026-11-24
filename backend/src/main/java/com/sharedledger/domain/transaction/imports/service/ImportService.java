@@ -4,6 +4,8 @@ import java.io.IOException;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Duration;
+import java.util.concurrent.Semaphore;
+import java.util.concurrent.TimeUnit;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -88,6 +90,8 @@ public class ImportService {
     private static final int PREVIEW_PER_WINDOW = 30;
     private static final int COMMIT_PER_WINDOW = 20;
     private static final Duration WINDOW = Duration.ofMinutes(10);
+    private static final int READ_SLOTS = 2;
+    private static final long READ_WAIT_SECONDS = 10;
 
     private final BookAccessService bookAccessService;
     private final TransactionService transactionService;
@@ -98,6 +102,8 @@ public class ImportService {
     private final AuditLogService auditLogService;
     private final Clock clock;
     private final FixedWindowCounter limiter;
+    /** 파일 읽기는 메모리를 많이 쓰므로 서버 전체에서 동시에 몇 개만 (여러 사람이 한꺼번에 큰 파일을 올려도 서버가 멈추지 않게) */
+    private final Semaphore readSlots = new Semaphore(READ_SLOTS);
 
     @SuppressWarnings("java:S107")
     public ImportService(BookAccessService bookAccessService, TransactionService transactionService,
@@ -122,7 +128,7 @@ public class ImportService {
         bookAccessService.requireMember(bookId, userId);
         limit("import:preview:" + userId, PREVIEW_PER_WINDOW);
 
-        List<RawSheet> sheets = SpreadsheetReader.read(bytesOf(file));
+        List<RawSheet> sheets = readLimited(bytesOf(file));
         int sheetIndex = chooseSheet(sheets, options.sheet());
         List<List<String>> rows = sheets.get(sheetIndex).rows();
         if (rows.stream().allMatch(List::isEmpty)) {
@@ -161,6 +167,22 @@ public class ImportService {
                 StatementParser.parse(rows, mapping, AppTime.today(clock)));
         return new PreviewResponse(fileName, sheetRefs, sheetIndex, autoDetected, mapping, headerRow, columns,
                 samples, previewRows);
+    }
+
+    private List<RawSheet> readLimited(byte[] bytes) {
+        boolean acquired;
+        try {
+            acquired = readSlots.tryAcquire(READ_WAIT_SECONDS, TimeUnit.SECONDS);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new TooManyRequestsException(ErrorCode.TOO_MANY_REQUESTS, Duration.ofSeconds(READ_WAIT_SECONDS));
+        }
+        if (!acquired) throw new TooManyRequestsException(ErrorCode.TOO_MANY_REQUESTS, Duration.ofSeconds(READ_WAIT_SECONDS));
+        try {
+            return SpreadsheetReader.read(bytes);
+        } finally {
+            readSlots.release();
+        }
     }
 
     private static byte[] bytesOf(MultipartFile file) {

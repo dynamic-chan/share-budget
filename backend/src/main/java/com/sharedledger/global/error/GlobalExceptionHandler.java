@@ -21,6 +21,7 @@ import org.springframework.web.servlet.resource.NoResourceFoundException;
 import org.springframework.web.HttpMediaTypeNotSupportedException;
 
 import com.sharedledger.global.response.ApiResponse;
+import com.sharedledger.global.util.LogMasking;
 
 import jakarta.validation.ConstraintViolationException;
 import lombok.extern.slf4j.Slf4j;
@@ -120,7 +121,8 @@ public class GlobalExceptionHandler {
     /** 서비스 검증을 통과했지만 DB 제약조건(UNIQUE/FK/CHECK)에 걸린 경우 — 경합 상황의 최종 방어선 */
     @ExceptionHandler(DataIntegrityViolationException.class)
     public ResponseEntity<ApiResponse<Void>> handleDataIntegrity(DataIntegrityViolationException e) {
-        log.warn("Data integrity violation: {}", e.getMostSpecificCause().getMessage());
+        // 오류 메시지에 값(예: Key (email)=(...))이 들어 있어 이메일을 가린다
+        log.warn("Data integrity violation: {}", LogMasking.text(e.getMostSpecificCause().getMessage()));
         return respond(ErrorCode.DATA_INTEGRITY_VIOLATION, ErrorResponse.of(ErrorCode.DATA_INTEGRITY_VIOLATION));
     }
 

@@ -181,11 +181,19 @@ public class SettlementService {
         List<TransferLine> transfers = s.getItems().stream()
                 .map(i -> new TransferLine(i.getFromUserId(), names.get(i.getFromUserId()), i.getToUserId(), names.get(i.getToUserId()), i.getAmount()))
                 .toList();
+        // 취소된 정산은 거래 잠금이 풀려 이후 "나만 보기"로 바뀌거나 삭제될 수 있다 → 지금 볼 수 없는 거래는 제목·카테고리를 가린다
+        Set<Long> visible = s.getTransactions().isEmpty() ? Set.of() : new HashSet<>(transactionRepository.findVisibleIds(
+                s.getBook().getId(), s.getTransactions().stream().map(SettlementTransaction::getTransactionId).toList(),
+                me.getUser().getId()));
         List<TransactionLine> transactions = s.getTransactions().stream()
                 .sorted((a, b) -> a.getTransactionDate().compareTo(b.getTransactionDate()))
-                .map(t -> new TransactionLine(t.getTransactionId(), t.getTitle(), t.getAmount(), t.getTransactionDate(),
-                        t.getPayerId(), names.get(t.getPayerId()), t.getCategoryName(), t.getShareType(),
-                        t.getShares().stream().map(sh -> new ShareLine(sh.userId(), names.get(sh.userId()), sh.ratio(), sh.amount())).toList()))
+                .map(t -> {
+                    boolean hidden = !visible.contains(t.getTransactionId());
+                    return new TransactionLine(t.getTransactionId(), hidden ? null : t.getTitle(), t.getAmount(), t.getTransactionDate(),
+                            t.getPayerId(), names.get(t.getPayerId()), hidden ? null : t.getCategoryName(), t.getShareType(),
+                            t.getShares().stream().map(sh -> new ShareLine(sh.userId(), names.get(sh.userId()), sh.ratio(), sh.amount())).toList(),
+                            hidden);
+                })
                 .toList();
 
         return new DetailResponse(s.getId(), s.getBook().getId(), s.getPeriodStart(), s.getPeriodEnd(), s.getStatus(),

@@ -21,6 +21,8 @@ import com.sharedledger.global.security.CurrentUser;
 
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import lombok.RequiredArgsConstructor;
 
 @Tag(name = "Statistics", description = "통계 — 공유 가계부는 공유(BOOK) 거래만 집계 (D-03). includeMyPrivate=true 면 요청자 본인의 나만 보기 거래 포함 (D-42)")
@@ -58,7 +60,7 @@ public class StatisticsController {
     @Operation(summary = "연간 월별 추이")
     @GetMapping("/yearly")
     public ApiResponse<YearlyResponse> yearly(@CurrentUser AuthUser me, @PathVariable Long bookId,
-                                              @RequestParam(required = false) Integer year,
+                                              @RequestParam(required = false) @Min(1900) @Max(2999) Integer year,
                                               @RequestParam(defaultValue = "false") boolean includeMyPrivate) {
         return ApiResponse.ok(statisticsService.yearly(bookId, me.id(), year, includeMyPrivate));
     }

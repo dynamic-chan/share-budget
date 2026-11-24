@@ -30,6 +30,8 @@ import com.sharedledger.domain.user.repository.UserRepository;
 import com.sharedledger.domain.user.service.UserReader;
 import com.sharedledger.global.error.BusinessException;
 import com.sharedledger.global.error.ErrorCode;
+import com.sharedledger.global.error.TooManyRequestsException;
+import com.sharedledger.global.security.ratelimit.FixedWindowCounter;
 
 import lombok.RequiredArgsConstructor;
 
@@ -48,6 +50,11 @@ public class InvitationService {
 
     private static final int DEFAULT_EXPIRES_DAYS = 7;
     private static final int MAX_CODE_ATTEMPTS = 5;
+    /**
+     * 이메일 지정 초대는 한 사람당 시간당 횟수를 제한한다. 없는 이메일이면 "가입하지 않은 사용자"라고 알려 주므로,
+     * 제한이 없으면 이메일 목록을 넣어 가입 여부를 대량으로 알아낼 수 있다 (실패한 시도도 센다)
+     */
+    static final int USER_INVITES_PER_HOUR = 20;
 
     private final BookInvitationRepository invitationRepository;
     private final BookMemberRepository bookMemberRepository;
@@ -56,6 +63,7 @@ public class InvitationService {
     private final UserReader userReader;
     private final InvitationCodeGenerator codeGenerator;
     private final AuditLogService auditLogService;
+    private final FixedWindowCounter rateCounter;
     private final Clock clock;
 
     @Transactional
@@ -67,6 +75,12 @@ public class InvitationService {
         Instant now = clock.instant();
         int days = request.expiresInDays() == null ? DEFAULT_EXPIRES_DAYS : request.expiresInDays();
         Instant expiresAt = now.plus(Duration.ofDays(days));
+        if (request.type() == InviteType.USER) {
+            rateCounter.hit("invite:user:" + userId, USER_INVITES_PER_HOUR, Duration.ofHours(1), Duration.ofHours(1))
+                    .ifPresent(wait -> {
+                        throw new TooManyRequestsException(ErrorCode.TOO_MANY_REQUESTS, wait);
+                    });
+        }
         String code = newUniqueCode();
 
         BookInvitation invitation = switch (request.type()) {

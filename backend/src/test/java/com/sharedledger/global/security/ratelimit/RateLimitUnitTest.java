@@ -72,6 +72,52 @@ class RateLimitUnitTest {
         assertThat(otherResponse.getStatus()).isEqualTo(200);
     }
 
+    @Test
+    void 글자를_퍼센트_인코딩한_주소도_같은_한도로_센다() throws Exception {
+        AuthRateLimitFilter filter = new AuthRateLimitFilter(counter, new ErrorResponseWriter(new ObjectMapper()),
+                new AuthLimitProperties(new AuthLimitProperties.LoginLock(5, 20, Duration.ofMinutes(15), Duration.ofMinutes(15)),
+                        new AuthLimitProperties.RateLimit(true, 2, 2, 2, 2, 2, 2)));
+
+        assertThat(login(filter, "10.0.0.1").getStatus()).isEqualTo(200);
+        // 스프링은 "%6Cogin" 을 "login" 으로 풀어 로그인 API 로 보낸다 → 같은 규칙으로 세야 한다
+        assertThat(request(filter, "POST", "/api/v1/auth/%6Cogin", "10.0.0.1").getStatus()).isEqualTo(200);
+        assertThat(request(filter, "POST", "/api/v1/auth/%6c%6f%67%69%6e", "10.0.0.1").getStatus()).isEqualTo(429);
+    }
+
+    @Test
+    void 끝난_항목은_정리해_메모리가_계속_늘지_않는다() {
+        for (int i = 0; i < 10_000; i++) {
+            counter.hit("old:" + i, 5, Duration.ofMinutes(1), Duration.ofMinutes(1));
+        }
+        assertThat(counter.size()).isEqualTo(10_000);
+        clock.advance(Duration.ofMinutes(2));
+
+        counter.hit("new", 5, Duration.ofMinutes(1), Duration.ofMinutes(1));
+
+        assertThat(counter.size()).isEqualTo(1);
+    }
+
+    @Test
+    void 상한을_넘으면_차단은_남기고_진행_중인_횟수만_비운다() {
+        counter.hit("blocked", 0, Duration.ofMinutes(1), Duration.ofMinutes(30));
+        for (int i = 0; i < FixedWindowCounter.MAX_ENTRIES; i++) {
+            counter.hit("ip:" + i, 5, Duration.ofMinutes(1), Duration.ofMinutes(1));
+        }
+
+        counter.hit("trigger", 5, Duration.ofMinutes(1), Duration.ofMinutes(1));
+
+        assertThat(counter.size()).isLessThanOrEqualTo(2);
+        assertThat(counter.blockedFor("blocked")).isPresent();
+    }
+
+    private static MockHttpServletResponse request(AuthRateLimitFilter filter, String method, String uri, String ip) throws Exception {
+        MockHttpServletRequest request = new MockHttpServletRequest(method, uri);
+        request.setRemoteAddr(ip);
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        filter.doFilter(request, response, new MockFilterChain());
+        return response;
+    }
+
     private static MockHttpServletResponse login(AuthRateLimitFilter filter, String ip) throws Exception {
         MockHttpServletRequest request = new MockHttpServletRequest("POST", "/api/v1/auth/login");
         request.setRemoteAddr(ip);

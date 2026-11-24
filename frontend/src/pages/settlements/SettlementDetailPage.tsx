@@ -82,7 +82,11 @@ export function SettlementDetailPage() {
             {s.transactions.map((t) => (
               <li key={t.transactionId} className="py-3 text-sm">
                 <div className="flex items-baseline justify-between gap-3">
-                  <span className="truncate font-medium">{t.title}</span>
+                  {t.hidden ? (
+                    <span className="truncate text-ink-muted">볼 수 없는 거래</span>
+                  ) : (
+                    <span className="truncate font-medium">{t.title}</span>
+                  )}
                   <span className="shrink-0 font-semibold tabular-nums">{formatAmount(t.amount)}</span>
                 </div>
                 <p className="text-xs text-ink-muted">
