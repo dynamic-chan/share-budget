@@ -8,6 +8,7 @@ import { PageHeader } from '@/components/layout/PageHeader'
 import { Amount } from '@/components/ui/Amount'
 import { BarList } from '@/components/ui/BarList'
 import { Card } from '@/components/ui/Card'
+import { MemberMoneyTable } from '@/components/ui/MemberMoneyTable'
 import { MonthNavigator } from '@/components/ui/MonthNavigator'
 import { SegmentedControl } from '@/components/ui/SegmentedControl'
 import { ErrorState, LoadingState } from '@/components/ui/StateViews'
@@ -50,7 +51,7 @@ export function StatsPage() {
           />
         )}
       </div>
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <MonthlyCard bookId={book.id} month={month} includeMyPrivate={includeMyPrivate} />
         <CategoryCard bookId={book.id} month={month} includeMyPrivate={includeMyPrivate} shared={shared} />
         {shared && <MemberCard bookId={book.id} month={month} />}
@@ -168,27 +169,7 @@ function MemberCard({ bookId, month }: { bookId: number; month: string }) {
       {q.isError && <ErrorState message={toApiError(q.error).message} onRetry={() => void q.refetch()} />}
       {q.data && q.data.members.length === 0 && <p className="py-6 text-center text-sm text-ink-subtle">이번 달 공유 지출이 없어요</p>}
       {q.data && q.data.members.length > 0 && (
-        <table className="w-full text-sm">
-          <caption className="sr-only">구성원별 결제액·부담액·차액</caption>
-          <thead>
-            <tr className="text-left text-xs text-ink-muted">
-              <th scope="col" className="py-2 font-medium">구성원</th>
-              <th scope="col" className="py-2 text-right font-medium">결제</th>
-              <th scope="col" className="py-2 text-right font-medium">부담</th>
-              <th scope="col" className="py-2 text-right font-medium">차액</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-line tabular-nums">
-            {q.data.members.map((m) => (
-              <tr key={m.userId}>
-                <th scope="row" className="py-2.5 text-left font-medium">{m.nickname}</th>
-                <td className="py-2.5 text-right">{formatAmount(m.paid)}</td>
-                <td className="py-2.5 text-right">{formatAmount(m.burden)}</td>
-                <td className="py-2.5 text-right"><Amount value={m.balance} net /></td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <MemberMoneyTable members={q.data.members} caption="구성원별 결제액·부담액·차액" balanceLabel="차액" />
       )}
       <p className="mt-3 text-xs text-ink-subtle">차액 = 결제 − 부담. 양수는 받을 돈, 음수는 보낼 돈이에요(정산 전 참고값).</p>
     </Card>

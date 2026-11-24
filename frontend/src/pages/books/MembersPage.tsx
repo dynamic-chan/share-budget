@@ -36,7 +36,7 @@ export function MembersPage() {
   return (
     <>
       <PageHeader title="구성원 관리" description={`${book.name} · 구성원 ${book.memberCount}명`} />
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <MembersCard book={book} />
         {isAdmin && <InvitationsCard book={book} />}
         <BookSettingsCard book={book} />

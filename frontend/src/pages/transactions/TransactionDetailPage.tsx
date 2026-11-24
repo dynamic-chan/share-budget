@@ -67,7 +67,7 @@ export function TransactionDetailPage() {
         }
       />
 
-      <div className="grid gap-4 lg:grid-cols-[1fr_22rem]">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[1fr_22rem]">
         <Card>
           <div className="flex flex-wrap items-center gap-2">
             <Badge tone={t.type === 'INCOME' ? 'brand' : 'danger'}>{t.type === 'INCOME' ? '수입' : '지출'}</Badge>
