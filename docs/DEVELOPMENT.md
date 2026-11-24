@@ -91,6 +91,7 @@ frontend/src
 - 차트는 텍스트 값 + 보조 막대(`BarList`). 색에만 의존하지 않는다
 - 입력칸(input·select·textarea) 글자는 **휴대폰 폭에서 16px 이상** (`text-base sm:text-sm` 등). 16px 보다 작으면 휴대폰 브라우저가 입력칸을 누를 때 화면을 확대한다 (2026-11-13). 화면 확대 자체를 막는 `maximum-scale` 은 접근성 때문에 쓰지 않는다
 - 금액은 줄임 표기(1.3만) 대신 숫자 그대로. 좁은 칸(달력 칸, 달력 위 합계)은 `lib/fitText.ts` 의 `fitFontVar()` 로 칸 너비(`@container`, `100cqi`)에 맞게 글자를 줄여 잘리지 않게 한다 — `<Amount fit>` 또는 달력의 `DayAmount`. 상한은 부모 글자 크기(달력 칸: 휴대폰 11px, 그 이상 13px)
+- **작은 화면(320~375px)** (2026-11-23): 한글은 띄어쓰기 단위로 줄바꿈(`body` 의 `word-break: keep-all` + `overflow-wrap: break-word`). 버튼 글자·금액은 줄바꿈 안 함(`buttonClass`·`<Amount>` 의 `whitespace-nowrap`) — 대신 `PageHeader`·`Card` 머리글은 `flex-wrap` 으로 버튼을 다음 줄로 보낸다. 칸이 나뉘는 금액(홈 합계 3칸, 구성원 표 `MemberMoneyTable`)은 `fit`. 페이지 그리드는 `grid-cols-1`(내용 폭으로 칸이 늘어나지 않게). `cn()` 은 클래스 충돌을 풀지 않으므로 화면별로 숨길 때 `hidden lg:inline-flex` 대신 `max-lg:hidden`
 - 수입 − 지출은 화면에서 **"합계"** 로 부른다 (2026-11-12, 기존 "수지")
 - 공유 가계부의 내 ‘나만 보기’ 거래: 달력은 포함, 홈 공유 카드·통계는 제외(D-27·D-28). 두 숫자가 다른 이유를 `features/transactions/PrivateSumNote` 로 본인에게만 안내한다 (API: 달력 `privateIncome/Expense`, 대시보드 카드 `myPrivateIncome/Expense`)
 - 거래 등록의 "저장하고 같은 날 계속 등록": 저장 후 날짜·구분·카테고리·결제자는 두고 금액·거래명·메모만 비워 같은 화면(`?date=`)에 머문다
@@ -133,11 +134,13 @@ node $S/scripts/perf.mjs frontend/public/landing/index.html --profile .taste-ski
 - 설치한 앱으로 열면 비로그인이어도 랜딩 대신 로그인 화면(`AuthGuards.tsx`의 `isInstalledApp()`)
 - **설치 버튼** (`features/pwa/`): 대시보드 상단 안내 띠(`InstallBanner`, 닫으면 그 기기에서 다시 안 뜸 — `installStore.bannerDismissed`), 설정의 "앱 설치" 카드, 로그인 화면 아래 "앱으로 설치하기". 셋 다 `useInstallApp()` 하나로 동작한다
     - 크롬·삼성 인터넷·엣지: `beforeinstallprompt` 를 앱 시작 때(`listenInstallPrompt`) 받아 두었다가 버튼에서 브라우저 설치 창을 띄운다
-    - 아이폰: 설치 창이 없어 "공유 → 홈 화면에 추가" 안내 창(`InstallGuideDialog`)
-    - 카카오톡·네이버 등 앱 안 브라우저(UA 의 `KAKAOTALK`, `; wv)` 등): "다른 브라우저로 열기" 안내 + 주소 복사
+    - 안드로이드인데 그 이벤트가 안 오면(삼성 인터넷, 설치 창을 한 번 닫음 등): 메뉴로 추가하는 안내 창 — 삼성 인터넷(≡ → 현재 페이지 추가)·그 밖(⋮ → 홈 화면에 추가)을 UA 로 나눈다 (D-47)
+    - 아이폰: 설치 창이 없어 "공유 → 홈 화면에 추가" 안내 창(`InstallGuideDialog`). Safari 는 iOS 26 부터 공유 버튼이 ⋯ 메뉴 안, 크롬 등은 주소창 공유 버튼
+    - 카카오톡·네이버 등 앱 안 브라우저(UA 의 `KAKAOTALK`, `NAVER(inapp`, `; wv)` 등): "기본 브라우저로 열기" 버튼(`lib/pwa.ts` 의 `externalBrowserUrl` — 카카오톡 `kakaotalk://web/openExternal`, 안드로이드 intent 주소) + 메뉴 안내 + 주소 복사. 아이폰의 네이버 앱 등은 열기 주소가 없어 안내만
     - 이미 설치한 앱으로 열었거나 설치할 수 없는 브라우저면 안내 띠·로그인 링크는 숨기고, 설정 카드만 이유를 안내한다
+    - "이 기기에 설치함"은 `installStore.installed` 에 기억한다(D-47): 설치를 마쳤거나(`appinstalled`) 설치한 앱으로 열린 적이 있으면 true, 브라우저가 설치 창 이벤트를 다시 보내면(앱을 지움) false. 안드로이드는 앱과 브라우저가 저장소를 같이 써서 브라우저 탭에서 안내가 다시 뜨지 않는다. 설정 카드는 "다시 설치" 버튼을 남긴다. 아이폰은 앱과 Safari 저장소가 따로라 해당 없음
     - 화면 점검 시 헤드리스 크롬은 실제로 `beforeinstallprompt` 를 보내므로, 아이폰·인앱 안내를 보려면 그 이벤트를 막고 UA 를 바꿔서 본다
-- 아이폰은 Safari → 공유 → "홈 화면에 추가"로만 설치되고, 설치한 앱은 Safari 와 쿠키를 공유하지 않아 처음 한 번 다시 로그인한다
+- 아이폰은 공유 → "홈 화면에 추가"로 설치한다(iOS 16.4 부터 크롬 등 다른 브라우저도 가능, Safari 가 가장 확실). 설치한 앱은 Safari 와 쿠키를 공유하지 않아 처음 한 번 다시 로그인한다
 - 점검: 운영 빌드(`npm run build && npx vite preview`)를 크롬으로 열어 DevTools → Application → Manifest 의 "Installability" 오류가 없는지 본다 (CDP `Page.getInstallabilityErrors` 가 빈 배열)
 
 ## 2. 개발 환경
@@ -255,6 +258,7 @@ node e2e/run.mjs
 | `v2.1.0-beta.6` | 홈은 지금 가계부 유형(개인/공유)만 보여 주기 (D-44) |
 | `v2.1.0-beta.7` | 예산 상위·세부 연결: 상위 = 세부 합계 + 여유분, 월 전체 = 카테고리 합계 + 여유분 (D-45) |
 | `v2.1.0-beta.8` | 거래 목록에서 여러 건 골라 공개 범위 한꺼번에 바꾸기 (D-46) |
+| `v2.1.0-beta.9` | 작은 화면 글자 겹침·줄바꿈 정리, 삼성 인터넷·Safari·네이버/카카오 앱 설치 안내 (D-47) |
 
 ## 4. 단계별 구현 계획
 

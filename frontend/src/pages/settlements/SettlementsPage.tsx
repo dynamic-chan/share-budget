@@ -4,10 +4,10 @@ import { Link, useNavigate } from 'react-router'
 import { toApiError } from '@/api/client'
 import { SETTLEMENT_STATUS_LABEL, settlementsApi, type MemberLine, type TransferLine } from '@/api/settlements'
 import { PageHeader } from '@/components/layout/PageHeader'
-import { Amount } from '@/components/ui/Amount'
 import { Badge } from '@/components/ui/Badge'
 import { Button } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
+import { MemberMoneyTable } from '@/components/ui/MemberMoneyTable'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { FormAlert } from '@/components/ui/FormAlert'
 import { EmptyState, ErrorState, LoadingState } from '@/components/ui/StateViews'
@@ -33,7 +33,7 @@ export function SettlementsPage() {
   return (
     <>
       <PageHeader title="정산" description={`${book.name} · 함께 보는 지출만 정산해요 (나만 보기 거래 제외)`} />
-      <div className="grid gap-4 lg:grid-cols-[1fr_24rem]">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[1fr_24rem]">
         <NewSettlement bookId={book.id} />
         <History bookId={book.id} />
       </div>
@@ -110,13 +110,14 @@ export function Transfers({ transfers }: { transfers: TransferLine[] }) {
   return (
     <ul className="space-y-2" aria-label="송금할 내역">
       {transfers.map((t, i) => (
-        <li key={i} className="flex items-center gap-2 rounded-xl bg-accent-soft px-4 py-3">
-          <span className="font-semibold">{t.fromNickname}</span>
+        // 좁은 화면: 이름은 단어 단위로만 줄바꿈, 금액은 한 덩어리로 다음 줄 오른쪽에
+        <li key={i} className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-xl bg-accent-soft px-4 py-3">
+          <span className="min-w-0 break-keep wrap-anywhere font-semibold">{t.fromNickname}</span>
           <span className="text-ink-muted" aria-hidden="true">→</span>
           <span className="sr-only">님이</span>
-          <span className="font-semibold">{t.toNickname}</span>
+          <span className="min-w-0 break-keep wrap-anywhere font-semibold">{t.toNickname}</span>
           <span className="sr-only">님에게</span>
-          <span className="ml-auto font-bold tabular-nums text-accent-strong">{formatAmount(t.amount)}</span>
+          <span className="ml-auto whitespace-nowrap font-bold tabular-nums text-accent-strong">{formatAmount(t.amount)}</span>
         </li>
       ))}
     </ul>
@@ -125,27 +126,7 @@ export function Transfers({ transfers }: { transfers: TransferLine[] }) {
 
 export function Balances({ members }: { members: MemberLine[] }) {
   return (
-    <table className="mt-4 w-full text-sm">
-      <caption className="sr-only">구성원별 결제액·부담액·정산 잔액</caption>
-      <thead>
-        <tr className="text-left text-xs text-ink-muted">
-          <th scope="col" className="py-2 font-medium">구성원</th>
-          <th scope="col" className="py-2 text-right font-medium">결제</th>
-          <th scope="col" className="py-2 text-right font-medium">부담</th>
-          <th scope="col" className="py-2 text-right font-medium">받을/보낼 돈</th>
-        </tr>
-      </thead>
-      <tbody className="divide-y divide-line tabular-nums">
-        {members.map((m) => (
-          <tr key={m.userId}>
-            <th scope="row" className="py-2.5 text-left font-medium">{m.nickname}</th>
-            <td className="py-2.5 text-right">{formatAmount(m.paid)}</td>
-            <td className="py-2.5 text-right">{formatAmount(m.burden)}</td>
-            <td className="py-2.5 text-right"><Amount value={m.balance} net /></td>
-          </tr>
-        ))}
-      </tbody>
-    </table>
+    <MemberMoneyTable members={members} caption="구성원별 결제액·부담액·정산 잔액" balanceLabel="받을/보낼 돈" className="mt-4" />
   )
 }
 
@@ -161,7 +142,7 @@ function History({ bookId }: { bookId: number }) {
           <li key={s.id}>
             <Link to={`/books/${bookId}/settlements/${s.id}`} className="flex items-center gap-3 py-3">
               <span className="min-w-0 flex-1">
-                <span className="block text-sm font-semibold">{s.from} ~ {s.to}</span>
+                <span className="block text-sm font-semibold"><span className="whitespace-nowrap">{s.from} ~</span> <span className="whitespace-nowrap">{s.to}</span></span>
                 <span className="block text-xs text-ink-muted">{s.requesterNickname} 요청 · {formatDate(s.createdAt)}</span>
               </span>
               <span className="text-right">

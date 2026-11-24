@@ -22,7 +22,8 @@ const sizes: Record<ButtonSize, string> = {
  */
 export function buttonClass(variant: ButtonVariant = 'primary', size: ButtonSize = 'md', fullWidth = false, extra?: string) {
   return cn(
-    'inline-flex items-center justify-center gap-2 rounded-xl font-semibold',
+    // 좁은 화면에서도 버튼 글자는 한 줄로 (두 줄이면 높이가 고정된 버튼 밖으로 넘친다)
+    'inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-xl font-semibold',
     'transition-[background-color,color,transform] duration-150 active:scale-[0.98]',
     'disabled:cursor-not-allowed disabled:opacity-45 disabled:active:scale-100',
     variants[variant],
