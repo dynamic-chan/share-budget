@@ -131,7 +131,7 @@ export function TransactionListPage() {
             <ButtonLink to={`/books/${book.id}/import`} variant="secondary">
               <Icon name="upload" size={18} />가져오기
             </ButtonLink>
-            <ButtonLink to={`/books/${book.id}/transactions/new`} className="hidden lg:inline-flex">
+            <ButtonLink to={`/books/${book.id}/transactions/new`} className="max-lg:hidden">
               <Icon name="plus" size={18} />거래 등록
             </ButtonLink>
           </div>

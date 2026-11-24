@@ -31,8 +31,8 @@ export function Amount({ value, type, net, fit, className }: AmountProps) {
     <span
       style={fit ? fitFontVar(text) : undefined}
       className={cn(
-        'font-num font-semibold tabular-nums tracking-tight',
-        fit && 'block overflow-hidden whitespace-nowrap text-[length:min(1em,var(--fit))]',
+        'font-num font-semibold whitespace-nowrap tabular-nums tracking-tight',
+        fit && 'block overflow-hidden text-[length:min(1em,var(--fit))]',
         color,
         className,
       )}
