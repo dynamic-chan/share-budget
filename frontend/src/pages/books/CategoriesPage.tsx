@@ -140,7 +140,7 @@ function CategoryManager({
   const actionError = update.error ?? (cleaning ? null : hide.error) ?? show.error
 
   return (
-    <div className="grid gap-4 lg:grid-cols-[1fr_22rem] lg:items-start">
+    <div className="grid grid-cols-1 gap-4 lg:grid-cols-[1fr_22rem] lg:items-start">
       <div className="space-y-4">
         <Card
           title={`${type === 'EXPENSE' ? '지출' : '수입'} 카테고리 ${shown.length}개`}

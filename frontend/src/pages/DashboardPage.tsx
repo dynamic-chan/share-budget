@@ -69,7 +69,7 @@ function DashboardBody({ data, month, mode }: { data: Dashboard; month: string; 
   const p = data.personal
 
   return (
-    <div className="grid gap-4 lg:grid-cols-2">
+    <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
       {/* 개인 영역 */}
       {showPersonal && (
       <section aria-labelledby="personal-title" className={cn('rounded-card border-t-4 border-t-personal bg-surface p-5 shadow-card ring-1 ring-line', single && 'lg:col-span-2')}>
@@ -121,7 +121,7 @@ function DashboardBody({ data, month, mode }: { data: Dashboard; month: string; 
             description="합계에 내 나만 보기 거래도 더해요. 다른 구성원의 나만 보기는 들어가지 않아요"
             className="mb-3 rounded-xl bg-canvas px-4 py-2.5"
           />
-          <ul className={cn('grid gap-3', single && sharedBooks.length > 1 && 'lg:grid-cols-2')}>
+          <ul className={cn('grid grid-cols-1 gap-3', single && sharedBooks.length > 1 && 'lg:grid-cols-2')}>
             {sharedBooks.map((b) => {
               // 스위치를 켜면 본인에게만 내려온 내 나만 보기 금액을 더한다 (D-42). 내 결제·부담은 정산 기준이라 그대로
               const income = b.income + (includeMyPrivate ? b.myPrivateIncome : 0)
@@ -200,12 +200,13 @@ function SwitchAreaLink({ onClick, children }: { onClick: () => void; children: 
 }
 
 function TotalsRow({ income, expense, net, compact }: { income: number; expense: number; net: number; compact?: boolean }) {
-  const size = cn('whitespace-nowrap', compact ? 'text-[15px] sm:text-base' : 'text-[15px] sm:text-xl')
+  // 좁은 화면에서는 세 칸이 금액보다 좁아질 수 있다 → 칸 너비(@container)에 맞춰 글자를 줄인다(fit).
+  const size = cn('@container min-w-0', compact ? 'text-[15px] sm:text-base' : 'text-[15px] sm:text-xl')
   return (
     <dl className="grid grid-cols-3 gap-2">
-      <div><dt className="text-xs text-ink-muted">수입</dt><dd><Amount value={income} type="INCOME" className={size} /></dd></div>
-      <div><dt className="text-xs text-ink-muted">지출</dt><dd><Amount value={expense} type="EXPENSE" className={size} /></dd></div>
-      <div><dt className="text-xs text-ink-muted">합계</dt><dd><Amount value={net} net className={size} /></dd></div>
+      <div className="min-w-0"><dt className="text-xs text-ink-muted">수입</dt><dd className={size}><Amount value={income} type="INCOME" fit /></dd></div>
+      <div className="min-w-0"><dt className="text-xs text-ink-muted">지출</dt><dd className={size}><Amount value={expense} type="EXPENSE" fit /></dd></div>
+      <div className="min-w-0"><dt className="text-xs text-ink-muted">합계</dt><dd className={size}><Amount value={net} net fit /></dd></div>
     </dl>
   )
 }

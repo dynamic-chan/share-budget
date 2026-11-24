@@ -265,7 +265,7 @@ function TransactionForm({
   return (
     <>
       <PageHeader title={existing ? '거래 수정' : '거래 등록'} description={book.name} />
-      <form noValidate onSubmit={onSubmit} className="grid gap-4 lg:grid-cols-[1fr_22rem]">
+      <form noValidate onSubmit={onSubmit} className="grid grid-cols-1 gap-4 lg:grid-cols-[1fr_22rem]">
         <Card className="space-y-5">
           {errors.form && <FormAlert>{errors.form}</FormAlert>}
           {notice && <FormAlert tone="info">{notice}</FormAlert>}

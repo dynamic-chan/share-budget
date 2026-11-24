@@ -228,11 +228,19 @@ function AppearanceSection() {
 
 /** 앱 설치 (D-33). 대시보드 안내 띠를 닫았어도 여기서는 언제든 설치할 수 있다 */
 function InstallSection() {
-  const { mode, alreadyInstalled, start, guideDialog } = useInstallApp()
+  const { mode, alreadyInstalled, canReinstall, start, guideDialog } = useInstallApp()
 
   return (
     <Card title="앱 설치">
-      {alreadyInstalled ? (
+      {canReinstall ? (
+        <>
+          <p className="text-sm text-ink-muted">이 기기에 설치했어요. 홈 화면의 같이가 아이콘으로 열어 주세요.</p>
+          <Button variant="secondary" onClick={start} className="mt-4">
+            <Icon name="download" size={18} />
+            아이콘을 지웠다면 다시 설치
+          </Button>
+        </>
+      ) : alreadyInstalled ? (
         <p className="text-sm text-ink-muted">이미 앱으로 쓰고 있어요.</p>
       ) : mode ? (
         <>
@@ -244,7 +252,7 @@ function InstallSection() {
         </>
       ) : (
         <p className="text-sm text-ink-muted">
-          이 브라우저에서는 설치할 수 없어요. 안드로이드는 크롬, 아이폰은 Safari로 열면 설치할 수 있어요.
+          이 브라우저에서는 설치할 수 없어요. 컴퓨터는 크롬·엣지, 휴대폰은 이 주소를 열어 둔 브라우저 메뉴에서 설치할 수 있어요.
         </p>
       )}
       {guideDialog}

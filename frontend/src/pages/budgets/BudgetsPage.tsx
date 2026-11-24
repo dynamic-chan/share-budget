@@ -272,13 +272,14 @@ function BudgetBar({ label, item, large, href }: { label: string; item: BudgetIt
   const warn = !item.exceeded && rate >= 80
   return (
     <div>
-      <div className="mb-1.5 flex items-baseline justify-between gap-3">
+      {/* 좁은 화면에서 이름과 금액이 한 줄에 다 안 들어가면 금액을 다음 줄로 (이름을 한두 글자로 줄이지 않게) */}
+      <div className="mb-1.5 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
         {href ? (
-          <Link to={href} className={cn('truncate font-semibold hover:text-accent-strong', large && 'text-lg')}>{label}</Link>
+          <Link to={href} className={cn('min-w-0 truncate font-semibold hover:text-accent-strong', large && 'text-lg')}>{label}</Link>
         ) : (
-          <span className={cn('truncate font-semibold', large && 'text-lg')}>{label}</span>
+          <span className={cn('min-w-0 truncate font-semibold', large && 'text-lg')}>{label}</span>
         )}
-        <span className="shrink-0 text-sm tabular-nums text-ink-muted">
+        <span className="ml-auto shrink-0 whitespace-nowrap text-sm tabular-nums text-ink-muted">
           {formatAmount(item.spent)} / {formatAmount(item.amount)}
         </span>
       </div>
@@ -386,7 +387,7 @@ function BudgetEditor({ book, month, data, onDone }: { book: Book; month: string
           <EditorSection title="구성원별 예산" note="각자 부담한 금액 기준">
             {members.isPending && <LoadingState lines={2} />}
             {members.isError && <ErrorState message={toApiError(members.error).message} onRetry={() => void members.refetch()} />}
-            <div className="grid gap-3 sm:grid-cols-2">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               {members.data?.map((m) => (
                 <MoneyInput
                   key={m.userId}
@@ -409,7 +410,7 @@ function BudgetEditor({ book, month, data, onDone }: { book: Book; month: string
                   placeholder={links.get(n.id)!.childSum > 0 ? links.get(n.id)!.childSum.toLocaleString('ko-KR') : undefined} />
                 {n.children.length > 0 && (
                   <div className="mt-3 ml-3 border-l border-line pl-3">
-                    <div className="grid gap-3 sm:grid-cols-2">
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                       {n.children.map((c) => (
                         <MoneyInput key={c.id} label={c.name} small value={values.get(c.id) ?? ''} onChange={setCategory(c.id)} />
                       ))}

@@ -11,7 +11,11 @@ export interface BeforeInstallPromptEvent extends Event {
 interface InstallState {
   /** 브라우저 설치 창을 띄울 수 있는 이벤트. 한 번 쓰면 다시 쓸 수 없다 (기기에 저장하지 않음) */
   deferredPrompt: BeforeInstallPromptEvent | null
-  /** 이번 방문 중에 설치를 마쳤는지 (기기에 저장하지 않음) */
+  /**
+   * 이 기기(브라우저)에 앱을 설치했는지 — 기기에 기억한다 (D-47).
+   * 설치를 마쳤거나(appinstalled) 설치한 앱으로 열린 적이 있으면 true. 안드로이드는 설치한 앱과 브라우저가 저장소를 같이 써서
+   * 브라우저 탭에서도 설치 안내를 다시 띄우지 않는다. 브라우저가 설치 창 이벤트를 다시 보내면(앱을 지움) false 로 돌린다
+   */
   installed: boolean
   /** 대시보드 설치 안내 띠를 닫았는지 — 이 기기에만 기억한다 */
   bannerDismissed: boolean
@@ -27,14 +31,15 @@ export const useInstallStore = create<InstallState>()(
       deferredPrompt: null,
       installed: false,
       bannerDismissed: false,
-      setDeferredPrompt: (deferredPrompt) => set({ deferredPrompt }),
+      // 설치 창 이벤트가 왔다 = 브라우저가 보기에 아직 설치 안 됨 (앱을 지웠을 수도)
+      setDeferredPrompt: (deferredPrompt) => set(deferredPrompt ? { deferredPrompt, installed: false } : { deferredPrompt }),
       markInstalled: () => set({ installed: true, deferredPrompt: null }),
       dismissBanner: () => set({ bannerDismissed: true }),
     }),
     {
       name: 'shared-ledger:install',
       storage: safeStorage,
-      partialize: (s) => ({ bannerDismissed: s.bannerDismissed }),
+      partialize: (s) => ({ bannerDismissed: s.bannerDismissed, installed: s.installed }),
     },
   ),
 )

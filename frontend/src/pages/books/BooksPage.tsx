@@ -27,7 +27,7 @@ export function BooksPage() {
       <div className="space-y-4">
         <ReceivedInvitations />
         <BookList />
-        <div className="grid gap-4 lg:grid-cols-2">
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
           <CreateBookCard autoFocus={params.get('create') === '1'} />
           <JoinByCodeCard />
         </div>
@@ -51,7 +51,7 @@ function BookList() {
 
   return (
     <Card title="내 가계부">
-      <ul className="grid gap-2 sm:grid-cols-2">
+      <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2">
         {books.data.map((book) => (
           <li key={book.id}>
             <button

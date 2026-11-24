@@ -115,6 +115,10 @@
 
   body {
     @apply bg-canvas font-sans text-ink antialiased;
+    /* 한글은 기본값이면 글자 단위로 줄이 바뀌어 "구성원/의"처럼 단어가 쪼개진다 → 띄어쓰기 단위로.
+       한 단어가 칸보다 길면(긴 영문 주소·이메일 등) 그때만 아무 데서나 끊는다 */
+    word-break: keep-all;
+    overflow-wrap: break-word;
   }
 
   :focus-visible {
