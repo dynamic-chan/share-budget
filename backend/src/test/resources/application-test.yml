@@ -16,6 +16,9 @@ app:
   auth:
     refresh-cookie:
       secure: true
+  # 인증하지 않은 계정 정리(D-53)는 테스트가 직접 실행한다
+  email-verification:
+    cleanup-enabled: false
   # MockMvc 요청은 모두 같은 IP(127.0.0.1)라 IP 제한은 크게 둔다. 제한 동작 자체는 전용 테스트에서 검증
   security:
     rate-limit:

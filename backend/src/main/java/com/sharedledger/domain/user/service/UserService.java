@@ -5,6 +5,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -29,18 +30,22 @@ import com.sharedledger.domain.user.dto.UserResponse;
 import com.sharedledger.domain.user.dto.UserSettingsResponse;
 import com.sharedledger.domain.user.entity.User;
 import com.sharedledger.domain.user.entity.UserSetting;
+import com.sharedledger.domain.user.repository.UserRepository;
 import com.sharedledger.domain.user.repository.UserSettingRepository;
 import com.sharedledger.global.error.BusinessException;
 import com.sharedledger.global.error.ErrorCode;
 
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 
 /** 내 정보·비밀번호·설정·회원 탈퇴 */
 @Service
 @RequiredArgsConstructor
+@Slf4j
 public class UserService {
 
     private final UserReader userReader;
+    private final UserRepository userRepository;
     private final UserSettingRepository userSettingRepository;
     private final BookMemberRepository bookMemberRepository;
     private final BookRepository bookRepository;
@@ -122,26 +127,69 @@ public class UserService {
             throw new BusinessException(ErrorCode.PASSWORD_MISMATCH);
         }
 
-        // 나가기·강등·다른 관리자의 탈퇴와 동시에 일어나 관리자가 0명이 되지 않도록 공유 가계부 행을 잠근 뒤 다시 확인한다.
-        // 여러 가계부를 잠그므로 교착을 피하려고 id 순서로 잠근다
+        List<BookMember> memberships = lockMemberships(userId);
+        List<String> needsTransfer = booksNeedingAdminTransfer(memberships);
+        if (!needsTransfer.isEmpty()) {
+            throw new BusinessException(ErrorCode.ADMIN_TRANSFER_REQUIRED,
+                    "다음 공유 가계부의 관리자 권한을 다른 구성원에게 넘긴 뒤 탈퇴해 주세요: " + String.join(", ", needsTransfer));
+        }
+        removeAccount(user, memberships, "USER_WITHDRAWN");
+    }
+
+    /**
+     * 인증 기한이 지난 미인증 계정 삭제 (D-53). 정리 작업이 계정마다 따로 부른다.
+     * 탈퇴와 같은 방식(익명화·이메일 비우기)이라 진짜 주인이 같은 이메일로 다시 가입할 수 있다.
+     * 그 사이 인증했거나 기한이 바뀌었으면 지우지 않는다.
+     * 인증 전에는 초대 수락·공유 가계부 만들기를 할 수 없어 보통 개인 가계부뿐이지만,
+     * 다른 구성원이 있는 공유 가계부의 유일한 관리자라면 관리자가 사라지지 않도록 지우지 않는다.
+     *
+     * @return 지웠으면 true
+     */
+    @Transactional
+    public boolean deleteExpiredUnverified(Long userId) {
+        Instant now = clock.instant();
+        Optional<User> found = userRepository.findById(userId)
+                .filter(User::isActive)
+                .filter(u -> u.pendingVerificationDeadline() != null && !u.pendingVerificationDeadline().isAfter(now));
+        if (found.isEmpty()) {
+            return false;
+        }
+        List<BookMember> memberships = lockMemberships(userId);
+        if (!booksNeedingAdminTransfer(memberships).isEmpty()) {
+            log.warn("인증 기한이 지났지만 공유 가계부의 유일한 관리자라 지우지 않음: userId={}", userId);
+            return false;
+        }
+        removeAccount(found.get(), memberships, "USER_DELETED_UNVERIFIED");
+        return true;
+    }
+
+    /**
+     * 나가기·강등·다른 관리자의 탈퇴와 동시에 일어나 관리자가 0명이 되지 않도록 공유 가계부 행을 잠근 뒤 다시 읽는다.
+     * 여러 가계부를 잠그므로 교착을 피하려고 id 순서로 잠근다
+     */
+    private List<BookMember> lockMemberships(Long userId) {
         bookMemberRepository.findActiveWithBookByUserId(userId).stream()
                 .map(BookMember::getBook)
                 .filter(book -> !book.isPersonal())
                 .map(Book::getId)
                 .sorted()
                 .forEach(bookRepository::findActiveByIdForUpdate);
-        List<BookMember> memberships = bookMemberRepository.findActiveWithBookByUserId(userId);
+        return bookMemberRepository.findActiveWithBookByUserId(userId);
+    }
+
+    private List<String> booksNeedingAdminTransfer(List<BookMember> memberships) {
         List<String> needsTransfer = new ArrayList<>();
         for (BookMember membership : memberships) {
             if (isLastAdminWithOthers(membership)) {
                 needsTransfer.add(membership.getBook().getName());
             }
         }
-        if (!needsTransfer.isEmpty()) {
-            throw new BusinessException(ErrorCode.ADMIN_TRANSFER_REQUIRED,
-                    "다음 공유 가계부의 관리자 권한을 다른 구성원에게 넘긴 뒤 탈퇴해 주세요: " + String.join(", ", needsTransfer));
-        }
+        return needsTransfer;
+    }
 
+    /** 탈퇴 처리 본체 (D-13): 가계부 정리 → 익명화 → 소셜 연결·가맹점 규칙 삭제 → 감사 로그 → 세션 폐기 */
+    private void removeAccount(User user, List<BookMember> memberships, String auditAction) {
+        Long userId = user.getId();
         Instant now = clock.instant();
         for (BookMember membership : memberships) {
             Book book = membership.getBook();
@@ -153,7 +201,7 @@ public class UserService {
         user.withdraw(now);
         socialAccountService.removeAllForWithdrawal(userId);
         merchantCategoryRuleRepository.deleteAllByUserId(userId);   // 가맹점 이름(소비 기록)은 남기지 않는다
-        auditLogService.record(userId, null, "USER_WITHDRAWN", "USER", userId,
+        auditLogService.record(userId, null, auditAction, "USER", userId,
                 Map.of("leftBooks", memberships.size()));
         refreshTokenService.revokeAllForUser(userId, RevokeReason.WITHDRAWN);
     }

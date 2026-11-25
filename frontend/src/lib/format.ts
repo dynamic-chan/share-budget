@@ -36,6 +36,22 @@ export function formatDate(iso: string): string {
   return dateFormatter.format(new Date(iso))
 }
 
+const dateTimeFormatter = new Intl.DateTimeFormat('ko-KR', {
+  timeZone: 'Asia/Seoul',
+  month: 'long',
+  day: 'numeric',
+  weekday: 'short',
+  hour: '2-digit',
+  minute: '2-digit',
+  hourCycle: 'h23',
+})
+
+/** ISO 일시 → "12월 2일 (수) 15:00" — 서버 메일과 같은 서울 시각 */
+export function formatDateTime(iso: string): string {
+  const p = Object.fromEntries(dateTimeFormatter.formatToParts(new Date(iso)).map((x) => [x.type, x.value]))
+  return `${p.month} ${p.day}일 (${p.weekday}) ${p.hour}:${p.minute}`
+}
+
 /** 만료까지 남은 기간 → "3일 남음" / "오늘 만료" */
 export function formatRemaining(iso: string, now = Date.now()): string {
   const days = Math.floor((new Date(iso).getTime() - now) / 86_400_000)

@@ -106,7 +106,7 @@
 ### 4.2 인증 (F01)
 | 상태 | 메서드 | 경로 | 권한 | 설명 |
 |---|---|---|---|---|
-| ✅ | POST | /auth/signup | 🔓 | 회원가입 `{email, password, nickname, agreedToTerms, atLeast14}` + 개인 가계부·ADMIN 구성원·설정 자동 생성 → 201, 로그인 응답과 동일(바로 로그인). `agreedToTerms=true`(D-32)·`atLeast14=true`(D-51) 필수, 동의 버전·시각 저장. 인증 메일을 보내고 `user.emailVerified=false` — 인증 전에는 인증 화면 API 만 (D-50) |
+| ✅ | POST | /auth/signup | 🔓 | 회원가입 `{email, password, nickname, agreedToTerms, atLeast14}` + 개인 가계부·ADMIN 구성원·설정 자동 생성 → 201, 로그인 응답과 동일(바로 로그인). `agreedToTerms=true`(D-32)·`atLeast14=true`(D-51) 필수, 동의 버전·시각 저장. 인증 메일을 보내고 `user.emailVerified=false` — 인증 전에는 인증 화면 API 만 (D-50). 7일 안에 인증하지 않으면 계정 삭제, 2일 전 안내 메일 (D-53) |
 | ✅ | GET | /auth/email-availability?email= | 🔓 | 이메일 중복 확인 (대소문자 무시) |
 | ✅ | POST | /auth/login | 🔓 | 로그인 → `{accessToken, tokenType, expiresIn, user}` + Refresh 쿠키. 인증 전 계정이면 인증 메일을 보낸다(60초 간격·시간당 5회 안에서, D-50) |
 | ✅ | POST | /auth/refresh | 🔓(cookie) | 토큰 재발급(회전) |
@@ -124,7 +124,7 @@
 ### 4.3 사용자 (F01)
 | 상태 | 메서드 | 경로 | 권한 | 설명 |
 |---|---|---|---|---|
-| ✅ | GET | /users/me | 👤(인증 전 가능) | 내 정보(+개인 가계부 id, `hasPassword`, `emailVerified` — D-50). 이메일 없는 소셜 가입자는 `email: null` (D-38). `lastUsedBookId` = 마지막으로 거래를 기록한 가계부(활성 구성원인 가계부만, 없으면 null) — 로그인·회원가입·재발급 응답의 `user` 에도 포함 (D-43) |
+| ✅ | GET | /users/me | 👤(인증 전 가능) | 내 정보(+개인 가계부 id, `hasPassword`, `emailVerified` — D-50, `emailVerificationDeadline` — 이 시각까지 인증하지 않으면 계정 삭제, 인증했거나 기한 없는 계정은 null, D-53). 이메일 없는 소셜 가입자는 `email: null` (D-38). `lastUsedBookId` = 마지막으로 거래를 기록한 가계부(활성 구성원인 가계부만, 없으면 null) — 로그인·회원가입·재발급 응답의 `user` 에도 포함 (D-43) |
 | ✅ | PATCH | /users/me | 👤 | 프로필(닉네임) 수정 |
 | ✅ | PATCH | /users/me/password | 👤 | 비밀번호 변경(현재 비밀번호 확인, 전체 Refresh Token 폐기, 현재 기기에 새 세션 발급) |
 | ✅ | POST | /users/me/password | 👤 | 비밀번호 만들기 `{newPassword}` — 소셜 전용 계정만(있으면 409, 이메일 없으면 400). 현재 기기에 새 세션 |

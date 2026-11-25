@@ -62,6 +62,14 @@ public class User extends SoftDeletableEntity {
     @Column(name = "email_verified_at")
     private Instant emailVerifiedAt;
 
+    /** 이메일 인증 기한 (D-53). 지나도록 인증하지 않으면 계정을 지운다. null 이면 지우지 않는다(기존·인증·소셜 계정) */
+    @Column(name = "email_verification_deadline")
+    private Instant emailVerificationDeadline;
+
+    /** 인증 안내 메일(삭제 2일 전 알림, 기존 계정 인증 요청)을 보낸 시각 (D-53). 한 번만 보낸다 */
+    @Column(name = "email_verification_reminded_at")
+    private Instant emailVerificationRemindedAt;
+
     private User(String email, String passwordHash, String nickname) {
         this.email = normalizeEmail(email);
         this.passwordHash = passwordHash;
@@ -108,6 +116,20 @@ public class User extends SoftDeletableEntity {
         if (emailVerifiedAt == null) {
             this.emailVerifiedAt = now;
         }
+    }
+
+    /** 이메일 가입 직후: 이 시각까지 인증하지 않으면 계정을 지운다 (D-53) */
+    public void startVerificationPeriod(Instant deadline) {
+        this.emailVerificationDeadline = deadline;
+    }
+
+    /** 인증 전 계정의 인증 기한 (D-53). 인증했거나 기한이 없는 계정(기존·소셜)은 null */
+    public Instant pendingVerificationDeadline() {
+        return isEmailVerified() ? null : emailVerificationDeadline;
+    }
+
+    public void markVerificationReminded(Instant now) {
+        this.emailVerificationRemindedAt = now;
     }
 
     public void changeNickname(String nickname) {
