@@ -1,0 +1,9 @@
+# 검색에는 소개 랜딩과 약관·개인정보처리방침만 노출한다.
+# 가계부 화면은 로그인해야 보이고, 인증 메일·초대 링크 주소는 검색에 실릴 이유가 없다.
+User-agent: *
+Allow: /landing/
+Allow: /terms
+Allow: /privacy
+Disallow: /
+
+Sitemap: https://dynamic-share.duckdns.org/sitemap.xml
