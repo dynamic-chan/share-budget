@@ -315,6 +315,8 @@ Supabase Pro 플랜은 일일 자동 백업을 제공한다 (대시보드 → Da
 - [ ] 보안 헤더(D-49): `curl -sI https://<도메인>/ | grep -iE 'content-security|permissions-policy|server:'` → CSP·Permissions-Policy 가 있고 `Server: nginx` 에 버전이 없어야 한다. `deploy/nginx.conf`·`deploy/shared-ledger.service` 를 바꾼 배포는 서버의 설정 파일에도 같은 부분을 옮기고 `sudo nginx -t && sudo systemctl reload nginx` / `sudo systemctl daemon-reload && sudo systemctl restart shared-ledger`
   - 서버 파일 위치: nginx `/etc/nginx/conf.d/shared-ledger.conf`(§5.3, `sites-enabled` 아님), systemd `/etc/systemd/system/shared-ledger.service`
   - 안전하게 바꾸는 법 (v2.1.0-beta.10 배포 때 사용): 이전 태그의 템플릿에 도메인만 바꾼 것과 서버 파일이 **같을 때만** 새 템플릿으로 교체한다. 다르면 서버에서 직접 고친 부분이 있다는 뜻이니 손으로 옮긴다. 교체 전 원본은 `<파일>.bak-YYYYMMDD-HHMM`(UTC)로 남기고, `nginx -t` 가 실패하면 원본으로 되돌린다. 백업 파일 이름이 `.conf` 로 끝나지 않아야 nginx 가 함께 읽지 않는다
+- [ ] 운영 도메인을 바꾸면 함께 바꿀 곳: 랜딩 `index.html` 의 `canonical`·`og:url`·`og:image`, `public/robots.txt` 의 `Sitemap`, `public/sitemap.xml` 의 주소, `backend.env` 의 `APP_PUBLIC_URL`·`CORS_ALLOWED_ORIGINS`, 간편 로그인 콜백 주소(§0.6)
+- [ ] 검색 노출: `robots.txt` 는 랜딩·약관·처리방침만 허용한다. 확인 `curl -s https://<도메인>/robots.txt` 가 HTML 이 아니라 이 파일 내용이어야 한다
 
 ## 9. 아직 하지 않은 것 (필요 시)
 
@@ -322,4 +324,3 @@ Supabase Pro 플랜은 일일 자동 백업을 제공한다 (대시보드 → Da
 - 컨테이너(Docker) 이미지 — 이 개발 PC 에서 Docker 를 쓸 수 없어 만들지 않았다
 - CI/CD 파이프라인 (빌드·테스트·배포 자동화)
 - 영수증 첨부용 Supabase Storage (D-14, MVP 이후)
-- 랜딩 페이지 `<link rel="canonical">` 와 `og:url` — 운영 도메인 확정 후 `frontend/public/landing/index.html` 에 추가 (D-30)

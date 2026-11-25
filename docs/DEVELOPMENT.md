@@ -104,6 +104,7 @@ SPA 밖의 **정적 페이지** `frontend/public/landing/index.html`. Vite 가 �
 - 주소: `/landing/index.html` (개발 서버·Nginx 모두 `/landing/` 디렉터리 주소는 SPA 로 넘기므로 파일 이름까지 쓴다)
 - 진입: 비로그인으로 `/` 에 오면 `RequireAuth` 가 랜딩으로 전체 페이지 이동(`AuthGuards.tsx` 의 `GoToLanding`). 로그인 상태의 `/` 는 대시보드 그대로, 다른 보호 경로는 기존처럼 `/login?redirect=`
 - 버튼: "가계부 만들기" → `/signup`, "로그인" → `/login`
+- 공유·검색: `canonical`·`og:url`·`og:image`(`landing/share.jpg`)는 운영 주소로 적혀 있다. `public/robots.txt` 는 랜딩·`/terms`·`/privacy` 만 허용하고 나머지(가계부 화면, 인증·초대 링크)는 막는다. `public/sitemap.xml` 에 같은 세 주소. 도메인을 바꾸면 DEPLOYMENT §8 목록대로 함께 바꾼다 (2026-11-25)
 - 제작: taste-skill(`design-taste-frontend`). 배정 결과 — 히어로 split, 효과 silk-folds(히어로 프레임), 카드 바탕 fluted-glass, 연출 liquid-type(`#private`), 내비 nav-centre, 푸터 footer-statement + close-word, 버튼 tonal
 - 디자인: 앱 라이트 테마와 같은 팔레트(white-mint-tiles)와 서체(Manrope + 한글 Pretendard). **라이트 한 가지로 고정** — 앱의 테마 설정·시스템 다크 모드를 따르지 않는다(설계한 화면 하나로 보여주기 위해, D-30)
 - 키트: `public/landing/assets/` 는 taste-skill 의 런타임 파일 일부를 복사한 것(MIT, `assets/LICENSE-taste-skill.txt`). **키트 파일은 고치지 않는다** — 페이지 전용 CSS 는 `index.html` 의 `<style>` 에만
