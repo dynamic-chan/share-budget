@@ -75,10 +75,13 @@
 | terms_version | VARCHAR(20) | Y | | V4. 동의한 이용약관·개인정보처리방침 버전(시행일). V4 이전 가입자는 NULL (D-32) |
 | terms_agreed_at | TIMESTAMPTZ | Y | | V4. 동의 시각. `ck_users_terms`: 두 컬럼은 함께 NULL 이거나 함께 값 |
 | email_verified_at | TIMESTAMPTZ | Y | | V9. 이메일 인증 시각 (D-50). NULL 이면 인증 전 — 로그인은 되지만 인증 화면 API 만 쓸 수 있다. 간편 가입·이메일 없는 계정은 가입 시각. V9 는 비밀번호 없는 계정·이메일 없는 계정·연결된 소셜의 확인된 이메일이 같은 계정을 가입 시각으로 채웠다 |
+| email_verification_deadline | TIMESTAMPTZ | Y | | V10. 이메일 인증 기한 (D-53). 이메일 가입 시각 + 7일. 지나도록 인증하지 않으면 정리 작업이 탈퇴와 같이 익명화한다. NULL 이면 지우지 않는다(이 기능 전 가입·소셜 가입) |
+| email_verification_reminded_at | TIMESTAMPTZ | Y | | V10. 인증 안내 메일을 보낸 시각 (D-53) — 새 가입은 삭제 2일 전 마지막 안내, 기한 없는 미인증 계정은 인증 요청. 한 계정에 한 번 |
 | created_at / updated_at | TIMESTAMPTZ | N | | |
 | deleted_at | TIMESTAMPTZ | Y | | 탈퇴 일시 |
 
 - `uk_users_email` : UNIQUE(email) WHERE deleted_at IS NULL
+- `ix_users_unverified` : (email_verification_deadline) WHERE email_verified_at IS NULL AND deleted_at IS NULL — 미인증 계정 정리 작업용 (V10, D-53)
 - 탈퇴 시 email → `withdrawn+{id}@invalid`, nickname → `탈퇴한 사용자` 로 익명화 (D-13)
 
 ### 3.2 books

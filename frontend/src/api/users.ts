@@ -14,6 +14,8 @@ export interface UserResponse {
   lastUsedBookId: number | null
   /** 이메일 인증을 마쳤는지 (D-50). false 면 인증 안내 화면만 보여 준다 */
   emailVerified: boolean
+  /** 이 시각까지 인증하지 않으면 계정이 삭제된다 (D-53). 인증했거나 이 기능 전에 가입한 계정은 null */
+  emailVerificationDeadline: string | null
 }
 
 export type OAuthProviderId = 'kakao' | 'google'

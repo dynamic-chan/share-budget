@@ -17,6 +17,7 @@ import com.sharedledger.domain.audit.service.AuditLogService;
 import com.sharedledger.domain.auth.entity.EmailVerificationToken;
 import com.sharedledger.domain.auth.repository.EmailVerificationTokenRepository;
 import com.sharedledger.domain.auth.service.EmailVerificationMailer.EmailVerificationRequested;
+import com.sharedledger.domain.auth.service.EmailVerificationMailer.Kind;
 import com.sharedledger.domain.user.entity.User;
 import com.sharedledger.domain.user.repository.UserRepository;
 import com.sharedledger.domain.user.service.UserReader;
@@ -33,6 +34,8 @@ import lombok.RequiredArgsConstructor;
  *   <li>인증 전 계정으로 로그인하면 (발송 간격·한도 안이 아니면) 메일을 보낸다 — 이 기능 전에 가입한 계정도 한 번 인증하도록</li>
  *   <li>링크: 24시간 1회용 토큰. 인증되면 남은 링크는 모두 폐기</li>
  *   <li>다시 보내기는 발송 간격(resendAfter)·시간당 한도(maxPerHour)를 넘으면 429 와 기다릴 시간을 알려 준다</li>
+ *   <li>이메일 가입 계정은 가입 후 retention(7일) 안에 인증하지 않으면 지운다. 기한 remindBefore(2일) 전에 마지막 안내를 보낸다 (D-53)</li>
+ *   <li>이 기능 전에 가입한 미인증 계정은 지우지 않고, 인증 요청 메일만 한 번 보낸다 (D-53)</li>
  * </ul>
  */
 @Service
@@ -59,7 +62,8 @@ public class EmailVerificationService {
             user.markEmailVerified(clock.instant());
             return;
         }
-        issue(user, client);
+        user.startVerificationPeriod(clock.instant().plus(properties.retention()));
+        issue(user, client, Kind.VERIFY);
     }
 
     /** 인증 전 계정의 로그인 (로그인 트랜잭션 안). 발송 간격·한도 안이면 조용히 넘어간다 */
@@ -68,7 +72,7 @@ public class EmailVerificationService {
         if (policy.isSatisfiedBy(user) || user.getEmail() == null || waitBeforeResend(user.getId()).isPresent()) {
             return;
         }
-        issue(user, client);
+        issue(user, client, Kind.VERIFY);
     }
 
     /** 인증 화면의 "다시 보내기". 이미 인증했으면 아무것도 하지 않는다 */
@@ -82,7 +86,7 @@ public class EmailVerificationService {
         if (wait.isPresent()) {
             throw new TooManyRequestsException(ErrorCode.EMAIL_VERIFICATION_TOO_SOON, wait.get());
         }
-        issue(user, client);
+        issue(user, client, Kind.VERIFY);
     }
 
     /** 메일 링크로 인증. 로그인하지 않은 브라우저에서도 열 수 있다 */
@@ -111,6 +115,33 @@ public class EmailVerificationService {
         tokenRepository.invalidateAllByUserId(user.getId(), now);
     }
 
+    /**
+     * 정리 작업의 인증 안내 (D-53). 계정마다 한 번만 보낸다 — 새 링크를 담는다.
+     * <ul>
+     *   <li>인증 기한이 있는 계정(새 가입): 기한 remindBefore 전부터 기한 전까지 마지막 안내</li>
+     *   <li>기한이 없는 계정(이 기능 전 가입): 인증 요청. 계정은 지우지 않는다</li>
+     * </ul>
+     * 그 사이 인증했거나 이미 보냈거나 아직 때가 아니면 보내지 않는다.
+     *
+     * @return 보냈으면 true
+     */
+    @Transactional
+    public boolean remindUnverified(Long userId) {
+        Instant now = clock.instant();
+        User user = userRepository.findById(userId).filter(User::isActive).orElse(null);
+        if (user == null || !policy.isRequired() || user.isEmailVerified() || user.getEmail() == null
+                || user.getEmailVerificationRemindedAt() != null) {
+            return false;
+        }
+        Instant deadline = user.pendingVerificationDeadline();
+        if (deadline != null && (!now.isBefore(deadline) || now.isBefore(deadline.minus(properties.remindBefore())))) {
+            return false;
+        }
+        user.markVerificationReminded(now);
+        issue(user, ClientInfo.unknown(), deadline == null ? Kind.EXISTING_ACCOUNT_NOTICE : Kind.FINAL_REMINDER);
+        return true;
+    }
+
     /** 다시 보내려면 기다려야 하는 시간. 바로 보낼 수 있으면 empty */
     private Optional<Duration> waitBeforeResend(Long userId) {
         Instant now = clock.instant();
@@ -130,7 +161,7 @@ public class EmailVerificationService {
                 .or(() -> Optional.of(properties.resendAfter()));
     }
 
-    private void issue(User user, ClientInfo client) {
+    private void issue(User user, ClientInfo client, Kind kind) {
         Instant now = clock.instant();
         byte[] bytes = new byte[TOKEN_BYTES];
         secureRandom.nextBytes(bytes);
@@ -138,6 +169,7 @@ public class EmailVerificationService {
         tokenRepository.save(EmailVerificationToken.issue(
                 user.getId(), RefreshTokenService.hash(raw), now, now.plus(properties.ttl()), client.ipAddress()));
         auditLogService.record(user.getId(), null, "EMAIL_VERIFICATION_SENT", "USER", user.getId(), Map.of());
-        events.publishEvent(new EmailVerificationRequested(user.getEmail(), user.getNickname(), raw, properties.ttl().toHours()));
+        events.publishEvent(new EmailVerificationRequested(user.getEmail(), user.getNickname(), raw, properties.ttl().toHours(),
+                kind, user.pendingVerificationDeadline()));
     }
 }

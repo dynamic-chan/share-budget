@@ -8,6 +8,7 @@ import { AuthLayout } from '@/components/layout/AuthLayout'
 import { Button } from '@/components/ui/Button'
 import { FormAlert } from '@/components/ui/FormAlert'
 import { useLogout } from '@/features/auth/useLogout'
+import { formatDateTime } from '@/lib/format'
 
 const RESEND_COOLDOWN_SECONDS = 60
 
@@ -82,6 +83,11 @@ export function VerifyEmailPending({ user }: { user: UserResponse }) {
           <span className="block text-xs text-ink-muted">받는 주소</span>
           <span className="break-all font-semibold">{user.email}</span>
         </p>
+        {user.emailVerificationDeadline && (
+          <FormAlert tone="info">
+            {formatDateTime(user.emailVerificationDeadline)}까지 인증하지 않으면 가입이 취소되고 계정이 삭제돼요.
+          </FormAlert>
+        )}
         {notice && <FormAlert tone="info">{notice}</FormAlert>}
         {error && <FormAlert>{error}</FormAlert>}
         <Button size="lg" fullWidth disabled={check.isPending} onClick={() => check.mutate()}>

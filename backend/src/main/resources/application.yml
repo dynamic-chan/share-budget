@@ -118,6 +118,10 @@ app:
     ttl: 24h
     resend-after: 60s    # 같은 계정으로 다시 보내기까지
     max-per-hour: 5
+    retention: 7d        # 이메일 가입 후 이 기간 안에 인증하지 않으면 계정 삭제 (D-53)
+    remind-before: 2d    # 삭제 이만큼 전에 마지막 안내 메일
+    cleanup-batch-size: 50   # 정리 작업 한 번(1시간마다)에 처리하는 계정 수
+    cleanup-enabled: true    # 테스트에서는 끄고 직접 실행한다
   # 간편 로그인 (D-37). 클라이언트 ID 가 비어 있는 제공자는 꺼진다. 등록 절차: docs/DEPLOYMENT.md
   oauth:
     public-url: ${APP_PUBLIC_URL:http://localhost:5173}
