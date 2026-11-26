@@ -211,7 +211,8 @@
 | 상태 | 메서드 | 경로 | 권한 | 설명 |
 |---|---|---|---|---|
 | ✅ | POST | /books/{bookId}/imports/preview | 👥 | **multipart** `file`(xlsx·xls·CSV·TSV·HTML 로 저장된 xls, 5MB) + 선택 쿼리 `sheet, headerRow, date, title, amount, withdrawal, deposit`(열 번호 0부터, `headerRow=-1` 머리글 없음). 저장 없이 읽기만 → `{fileName, sheets[], sheet, autoDetected, mapping\|null, headerRow, columns[{index,label}], samples[][], rows[]}`. 열을 못 알아보면 `mapping=null`·`rows=[]` → 화면에서 열 지정. `headerRow` 만 보내면 그 줄 기준 열 이름·예시만 다시 보여 줌. 행 `status`: `READY`(기본 선택) / `DUPLICATE`(보이는 거래와 날짜·금액·유형·내용 같음, 기본 제외) / `CANCELLED`(취소·환불·음수, 기본 제외) / `IMPORTED`(내가 이미 가져옴, 선택 불가) / `INVALID`(읽지 못함, `message`). `suggestedCategoryId` = 전에 같은 가맹점에 고른 카테고리. 사용자별 10분 30회 |
-| ✅ | POST | /books/{bookId}/imports | 👥 | 등록 `{fileName, paymentMethodId?, rows[{rowNumber, transactionDate, title, amount, type, occurrence, visibility, categoryId?}] ≤500}` → 201 `{batchId, created, skipped}`. 결제자 = 나, 공유 가계부 BOOK 지출은 활성 구성원 균등 분할, 개인 가계부는 PRIVATE 강제. 이미 가져온 줄은 건너뜀(모두 건너뛰면 400 IMPORT_NO_ROWS). 줄 오류는 "N번째 줄: …" 메시지로 전체 취소. 사용자별 10분 20회 |
+| ✅ | POST | /books/{bookId}/imports/text-preview | 👥 | 결제 문자 읽기 `{text}`(필수, 20,000자 이하, D-54) → 저장 없이 미리보기, 응답은 `/preview` 와 같은 모양(`fileName=null`, `mapping=null`, `rows[].rowNumber` = 몇 번째 문자). 금액·날짜가 있는 문자가 하나도 없으면 400 IMPORT_NO_ROWS. 원문은 저장·기록하지 않는다. 사용자별 10분 30회(파일 미리보기와 합산) |
+| ✅ | POST | /books/{bookId}/imports | 👥 | 등록 `{source?, fileName, paymentMethodId?, rows[{rowNumber, transactionDate, title, amount, type, occurrence, visibility, categoryId?}] ≤500}` → 201 `{batchId, created, skipped}`. `source` = `FILE`(기본) / `TEXT`(결제 문자, `fileName` 무시). 결제자 = 나, 공유 가계부 BOOK 지출은 활성 구성원 균등 분할, 개인 가계부는 PRIVATE 강제. 이미 가져온 줄은 건너뜀(모두 건너뛰면 400 IMPORT_NO_ROWS). 줄 오류는 "N번째 줄: …" 메시지로 전체 취소. 사용자별 10분 20회 |
 | ✅ | GET | /books/{bookId}/imports | 👥 | **내가** 가져온 최근 20개 `[{id, source, fileName, rowCount, remaining, locked, createdAt, revertedAt}]` |
 | ✅ | DELETE | /books/{bookId}/imports/{batchId} | 가져온 본인 | 되돌리기 → `{deleted, keptLocked}`. 정산에 포함된 거래는 남김. 남의 묶음 404, 이미 되돌림 409 |
 
@@ -276,7 +277,8 @@
 | 6 | 가계부 선택·전환 | 사이드바/상단 스위처, `/books` | GET /books, POST /books |
 | 7 | 월별 달력 | `/books/:bookId/calendar` | GET /calendar, /transactions?from=&to= |
 | 8 | 거래 목록 | `/books/:bookId/transactions` (가져온 거래 아이콘, 머리에 "가져오기" 버튼). 필터를 걸면 위 합계를 "조건에 맞는 거래 N건·수입·지출"로. 공유 가계부는 "여러 건 고르기"로 내 거래의 공개 범위를 한꺼번에 변경(D-46) | GET /transactions, /transactions/totals, PATCH /transactions/visibility |
-| + | 명세서 가져오기 | `/books/:bookId/import` — 파일 고르기 → (열 지정) → 미리보기(줄 선택·카테고리·공개 범위·결제수단) → 등록, 내가 가져온 기록·되돌리기 | /imports/preview, POST/GET/DELETE /imports |
+| + | 내역 가져오기 | `/books/:bookId/import` — "명세서 파일 / 결제 문자" 탭. 파일 고르기 → (열 지정) → 미리보기(줄 선택·카테고리·공개 범위·결제수단) → 등록, 내가 가져온 기록·되돌리기 | /imports/preview, /imports/text-preview, POST/GET/DELETE /imports |
+| + | 결제 문자 공유받기 | `/share?text=` — 안드로이드 설치 앱의 공유 대상(D-54). 문자를 메모리에 맡기고 주소에서 먼저 치운 뒤, 비로그인이면 `/login?redirect=/share`(문자는 주소에 싣지 않음), 로그인 상태면 마지막 기록 가계부(없으면 개인 가계부)의 가져오기 화면으로 넘김 | — |
 | 9 | 거래 등록·수정 | `/books/:bookId/transactions/new`, `/:txId/edit` — 지출이면 고른 카테고리·이번 달 전체·내 예산의 남은 금액과 이 거래 후 금액 안내(넘어도 저장 가능, 수정 중인 거래는 빼고 계산, 공유 가계부의 나만 보기 거래는 예산에 안 들어간다고 안내, D-41) | POST/PUT /transactions, GET /categories, /payment-methods, /members, /budgets |
 | 10 | 거래 상세 | `/books/:bookId/transactions/:txId` | GET /transactions/{id} |
 | 11 | 통계 | `/books/:bookId/stats` — 카테고리(세부 항목)를 누르면 그 달·그 카테고리 거래 목록으로(공유 가계부는 스위치가 꺼져 있으면 함께 보기 거래만). 공유 가계부는 "내 나만 보기 포함" 스위치(이 기기에 기억, 홈 공유 카드와 같은 설정, D-42) | GET /stats/* |

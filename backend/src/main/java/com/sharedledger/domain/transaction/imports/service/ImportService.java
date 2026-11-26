@@ -51,6 +51,7 @@ import com.sharedledger.domain.transaction.imports.parser.ColumnDetector;
 import com.sharedledger.domain.transaction.imports.parser.ColumnMapping;
 import com.sharedledger.domain.transaction.imports.parser.ImportFileException;
 import com.sharedledger.domain.transaction.imports.parser.ImportFingerprint;
+import com.sharedledger.domain.transaction.imports.parser.PaymentTextParser;
 import com.sharedledger.domain.transaction.imports.parser.SpreadsheetReader;
 import com.sharedledger.domain.transaction.imports.parser.SpreadsheetReader.RawSheet;
 import com.sharedledger.domain.transaction.imports.parser.StatementParser;
@@ -167,6 +168,15 @@ public class ImportService {
                 StatementParser.parse(rows, mapping, AppTime.today(clock)));
         return new PreviewResponse(fileName, sheetRefs, sheetIndex, autoDetected, mapping, headerRow, columns,
                 samples, previewRows);
+    }
+
+    /** 결제 문자 미리보기 (D-35 3단계). 열 고르기가 없으므로 파일용 필드는 비워 둔다 */
+    public PreviewResponse previewText(Long bookId, Long userId, String text) {
+        bookAccessService.requireMember(bookId, userId);
+        limit("import:preview:" + userId, PREVIEW_PER_WINDOW);
+        List<ParsedRow> parsed = PaymentTextParser.parse(text, AppTime.today(clock));
+        if (parsed.isEmpty()) throw new BusinessException(ErrorCode.IMPORT_NO_ROWS, "결제 문자에서 금액·날짜를 찾지 못했어요.");
+        return new PreviewResponse(null, List.of(), 0, true, null, -1, List.of(), List.of(), classify(bookId, userId, parsed));
     }
 
     private List<RawSheet> readLimited(byte[] bytes) {
@@ -346,8 +356,9 @@ public class ImportService {
         }
 
         Instant now = clock.instant();
-        ImportBatch batch = importBatchRepository.save(ImportBatch.start(me.getBook(), me.getUser(), ImportSource.FILE,
-                cleanFileName(request.fileName()), now));
+        ImportSource source = request.source() == null ? ImportSource.FILE : request.source();
+        String fileName = source == ImportSource.FILE ? cleanFileName(request.fileName()) : null;
+        ImportBatch batch = importBatchRepository.save(ImportBatch.start(me.getBook(), me.getUser(), source, fileName, now));
         BulkCreator creator = transactionService.bulkCreator(me);
         Map<String, Category> chosen = new LinkedHashMap<>();
         int created = 0;
@@ -369,7 +380,7 @@ public class ImportService {
         rememberCategories(me, chosen, now);
 
         auditLogService.record(userId, bookId, "IMPORT_CREATED", "IMPORT_BATCH", batch.getId(),
-                Map.of("source", ImportSource.FILE.name(), "created", created, "skipped", skipped));
+                Map.of("source", source.name(), "created", created, "skipped", skipped));
         return new CommitResponse(batch.getId(), created, skipped);
     }
 

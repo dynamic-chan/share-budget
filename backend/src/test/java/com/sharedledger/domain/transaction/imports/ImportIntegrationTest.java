@@ -243,6 +243,55 @@ class ImportIntegrationTest {
                 .andExpect(jsonPath("$.data.content", hasSize(0)));
     }
 
+    /** 결제 문자 두 개 + 승인취소 (연도를 적어 테스트 날짜와 무관하게) */
+    private static final String SMS = """
+            [Web발신]
+            신한카드(1234)승인 홍*동 12,500원(일시불)2026/11/10 13:45 스타벅스 누적1,234,567원
+            [Web발신]
+            신한카드(1234)승인 홍*동 8,000원(일시불)2026/11/11 12:10 김밥천국 누적1,242,567원
+            [Web발신]
+            신한카드(1234)승인취소 홍*동 8,000원 2026/11/11 12:20 김밥천국
+            """;
+
+    @Test
+    void 결제_문자를_붙여넣으면_거래_후보를_찾고_문자로_가져온_기록이_남는다() throws Exception {
+        MvcResult preview = textPreview(a, bookId, SMS)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.fileName").isEmpty())
+                .andExpect(jsonPath("$.data.rows[*].title").value(contains("스타벅스", "김밥천국", "김밥천국")))
+                .andExpect(jsonPath("$.data.rows[*].status").value(contains("READY", "READY", "CANCELLED")))
+                .andExpect(jsonPath("$.data.rows[*].rowNumber").value(contains(1, 2, 3)))
+                .andReturn();
+
+        commit(a, bookId, readyRows(preview), Map.of("source", "TEXT", "fileName", "무시됨"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.data.created").value(2));
+
+        api.get(b, base + "/transactions?from=2026-11-01&to=2026-11-30")
+                .andExpect(jsonPath("$.data.content", hasSize(2)))
+                .andExpect(jsonPath("$.data.content[*].imported").value(contains(true, true)));
+        api.get(a, base + "/imports")
+                .andExpect(jsonPath("$.data[0].source").value("TEXT"))
+                .andExpect(jsonPath("$.data[0].fileName").isEmpty())
+                .andExpect(jsonPath("$.data[0].rowCount").value(2));
+
+        // 같은 문자를 다시 붙여넣으면 이미 가져온 것으로 나온다
+        textPreview(a, bookId, SMS)
+                .andExpect(jsonPath("$.data.rows[*].status").value(contains("IMPORTED", "IMPORTED", "CANCELLED")));
+    }
+
+    @Test
+    void 결제_문자는_구성원만_읽을_수_있고_빈_글과_금액이_없는_글은_거절한다() throws Exception {
+        TestUser outsider = api.signup("Outsider");
+        textPreview(outsider, bookId, SMS).andExpect(status().isNotFound());
+
+        textPreview(a, bookId, "  ").andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error.code").value("VALIDATION_FAILED"));
+        textPreview(a, bookId, "안녕하세요 반갑습니다").andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error.code").value("IMPORT_NO_ROWS"));
+        textPreview(a, bookId, "가".repeat(20_001)).andExpect(status().isBadRequest());
+    }
+
     // ------------------------------------------------------------------ helpers
 
     private ResultActions preview(TestUser user, Long book, String csv) throws Exception {
@@ -251,6 +300,10 @@ class ImportIntegrationTest {
 
     private ResultActions preview(TestUser user, Long book, String csv, Map<String, String> params) throws Exception {
         return upload(user, book, new MockMultipartFile("file", "card.csv", "text/csv", csv.getBytes(StandardCharsets.UTF_8)), params);
+    }
+
+    private ResultActions textPreview(TestUser user, Long book, String text) throws Exception {
+        return api.post(user, "/api/v1/books/{id}/imports/text-preview", Map.of("text", text), book);
     }
 
     private ResultActions upload(TestUser user, Long book, MockMultipartFile file, Map<String, String> params) throws Exception {

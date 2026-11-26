@@ -1,15 +1,18 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useMemo, useRef, useState, type ChangeEvent, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ChangeEvent, type ReactNode } from 'react'
+import { useLocation, useNavigate } from 'react-router'
 import { toApiError } from '@/api/client'
 import {
   importsApi,
   MAX_IMPORT_BYTES,
   MAX_IMPORT_ROWS,
+  MAX_IMPORT_TEXT,
   type ImportBatch,
   type ImportOptions,
   type ImportPreview,
   type ImportPreviewRow,
   type ImportRowStatus,
+  type ImportSource,
 } from '@/api/imports'
 import type { Category, Visibility } from '@/api/transactions'
 import { PageHeader } from '@/components/layout/PageHeader'
@@ -28,6 +31,7 @@ import { cn } from '@/lib/cn'
 import { formatDay } from '@/lib/date'
 import { formatDate } from '@/lib/format'
 import { queryKeys } from '@/lib/queryKeys'
+import { clearSharedText } from '@/lib/sharedText'
 import { categoryOptions } from '@/lib/categoryTree'
 
 const ACCEPT = '.xlsx,.xls,.csv,.txt,.htm,.html'
@@ -46,19 +50,36 @@ interface Pick {
   visibility: Visibility
 }
 
+const SOURCES = [
+  { value: 'FILE', label: '명세서 파일' },
+  { value: 'TEXT', label: '결제 문자' },
+] as const
+
+/** 공유받은 결제 문자 (/share → 이 화면). 주소가 아니라 화면 이동 상태로만 넘긴다 */
+export interface ImportLocationState {
+  sharedText?: string
+}
+
 /**
- * 카드·은행 명세서 가져오기 (/books/:bookId/import, D-35·D-36).
- * 파일 고르기 → 서버가 읽은 미리보기 확인(열 자동 인식, 안 되면 직접 고르기) → 고른 줄만 등록 → 필요하면 통째로 되돌리기.
- * 파일은 서버에 남지 않고, 등록되는 것은 고른 줄의 날짜·내용·금액뿐이다.
+ * 카드·은행 명세서·결제 문자 가져오기 (/books/:bookId/import, D-35·D-36·D-54).
+ * 파일 고르기 또는 문자 붙여넣기 → 서버가 읽은 미리보기 확인(파일은 열 자동 인식, 안 되면 직접 고르기)
+ * → 고른 줄만 등록 → 필요하면 통째로 되돌리기.
+ * 파일·문자 원문은 서버에 남지 않고, 등록되는 것은 고른 줄의 날짜·내용·금액뿐이다.
  */
 export function ImportPage() {
   const book = useScopedBook()
+  const location = useLocation()
+  const navigate = useNavigate()
+  const sharedText = (location.state as ImportLocationState | null)?.sharedText ?? null
   const shared = book.type === 'SHARED'
   const categories = useCategories(book.id)
   const paymentMethods = usePaymentMethods(book.id)
   const invalidateTransactions = useInvalidateTransactions(book.id)
   const queryClient = useQueryClient()
 
+  const [source, setSource] = useState<ImportSource>(sharedText ? 'TEXT' : 'FILE')
+  const [text, setText] = useState(sharedText ?? '')
+  const [previewSource, setPreviewSource] = useState<ImportSource>('FILE')
   const [file, setFile] = useState<File | null>(null)
   const [fileError, setFileError] = useState<string | null>(null)
   const [preview, setPreview] = useState<ImportPreview | null>(null)
@@ -71,11 +92,31 @@ export function ImportPage() {
     mutationFn: ({ target, options }: { target: File; options: ImportOptions }) =>
       importsApi.preview(book.id, target, options),
     onSuccess: (data) => {
+      setPreviewSource('FILE')
       setPreview(data)
       setPicks(initialPicks(data.rows, shared))
       setMappingOpen(!data.mapping)
     },
   })
+
+  const textMutation = useMutation({
+    mutationFn: (value: string) => importsApi.previewText(book.id, value),
+    onSuccess: (data) => {
+      setPreviewSource('TEXT')
+      setPreview(data)
+      setPicks(initialPicks(data.rows, shared))
+      setMappingOpen(false)
+    },
+  })
+  const { mutate: readText } = textMutation
+
+  // 공유받은 문자는 바로 읽고, 뒤로 가기·새로 고침 때 다시 읽지 않도록 화면 이동 상태를 지운다
+  useEffect(() => {
+    if (!sharedText) return
+    clearSharedText()
+    readText(sharedText)
+    navigate(location.pathname, { replace: true, state: null })
+  }, [sharedText, readText, navigate, location.pathname])
 
   const commitMutation = useMutation({
     mutationFn: () => {
@@ -95,7 +136,12 @@ export function ImportPage() {
           },
         ]
       })
-      return importsApi.commit(book.id, { fileName: preview?.fileName ?? null, paymentMethodId, rows })
+      return importsApi.commit(book.id, {
+        source: previewSource,
+        fileName: previewSource === 'FILE' ? (preview?.fileName ?? null) : null,
+        paymentMethodId,
+        rows,
+      })
     },
     onSuccess: (data) => {
       setResult({ created: data.created, skipped: data.skipped })
@@ -107,11 +153,27 @@ export function ImportPage() {
 
   const reset = () => {
     setFile(null)
+    setText('')
     setPreview(null)
     setPicks({})
     setMappingOpen(false)
     previewMutation.reset()
+    textMutation.reset()
   }
+
+  const changeSource = (next: ImportSource) => {
+    setSource(next)
+    setResult(null)
+    setFileError(null)
+    setPreview(null)
+    setPicks({})
+    setMappingOpen(false)
+    previewMutation.reset()
+    textMutation.reset()
+    commitMutation.reset()
+  }
+
+  const showPreview = !!preview && (previewSource === 'TEXT' || (!!preview.mapping && !mappingOpen))
 
   const onFile = (event: ChangeEvent<HTMLInputElement>) => {
     const chosen = event.target.files?.[0]
@@ -137,7 +199,9 @@ export function ImportPage() {
 
   return (
     <>
-      <PageHeader title="명세서 가져오기" description="카드사·은행에서 내려받은 내역 파일을 한 번에 등록해요." />
+      <PageHeader title="내역 가져오기" description="카드사·은행 내역 파일이나 결제 문자를 한 번에 등록해요." />
+
+      <SegmentedControl label="가져올 내용" options={SOURCES} value={source} onChange={changeSource} className="mb-4 sm:w-80" />
 
       {result && (
         <div className="mb-4">
@@ -151,14 +215,28 @@ export function ImportPage() {
         </div>
       )}
 
-      <UploadCard
-        file={file}
-        pending={previewMutation.isPending}
-        error={fileError ?? (previewMutation.isError ? toApiError(previewMutation.error).message : null)}
-        onFile={onFile}
-      />
+      {source === 'FILE' ? (
+        <UploadCard
+          file={file}
+          pending={previewMutation.isPending}
+          error={fileError ?? (previewMutation.isError ? toApiError(previewMutation.error).message : null)}
+          onFile={onFile}
+        />
+      ) : (
+        <TextCard
+          text={text}
+          onChange={setText}
+          pending={textMutation.isPending}
+          error={textMutation.isError ? toApiError(textMutation.error).message : null}
+          onRead={() => {
+            setResult(null)
+            commitMutation.reset()
+            textMutation.mutate(text)
+          }}
+        />
+      )}
 
-      {preview && mappingOpen && (
+      {preview && previewSource === 'FILE' && mappingOpen && (
         <MappingEditor
           key={`${preview.sheet}:${preview.headerRow}`}
           preview={preview}
@@ -168,9 +246,10 @@ export function ImportPage() {
         />
       )}
 
-      {preview && preview.mapping && !mappingOpen && (
+      {preview && showPreview && (
         <PreviewList
           preview={preview}
+          unit={previewSource === 'TEXT' ? '문자' : '줄'}
           shared={shared}
           categories={categories.data ?? []}
           picks={picks}
@@ -190,7 +269,7 @@ export function ImportPage() {
               return next
             })
           }
-          onEditMapping={() => setMappingOpen(true)}
+          onEditMapping={previewSource === 'FILE' ? () => setMappingOpen(true) : undefined}
         >
           <label className="flex flex-col gap-1.5 text-sm font-medium sm:flex-row sm:items-center sm:gap-3">
             <span className="shrink-0">결제수단 (모든 줄)</span>
@@ -208,7 +287,7 @@ export function ImportPage() {
         </PreviewList>
       )}
 
-      {preview && preview.mapping && !mappingOpen && (
+      {showPreview && (
         <div className="sticky bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-10 mt-4 lg:bottom-4">
           {commitMutation.isError && (
             <div className="mb-2">
@@ -292,6 +371,64 @@ function UploadCard({
       {pending && (
         <div className="mt-4">
           <LoadingState lines={3} label="파일을 읽는 중" />
+        </div>
+      )}
+      {error && (
+        <div className="mt-4">
+          <FormAlert>{error}</FormAlert>
+        </div>
+      )}
+    </Card>
+  )
+}
+
+const TEXT_PLACEHOLDER =
+  '문자 앱에서 결제 문자를 복사해 붙여넣어 주세요. 여러 개를 한꺼번에 붙여넣어도 돼요.\n\n예) 신한카드(1234)승인 홍*동 12,500원(일시불)11/26 13:45 스타벅스'
+
+/** 결제 문자 붙여넣기 (D-54) */
+function TextCard({
+  text,
+  onChange,
+  pending,
+  error,
+  onRead,
+}: {
+  text: string
+  onChange: (value: string) => void
+  pending: boolean
+  error: string | null
+  onRead: () => void
+}) {
+  const tooLong = text.length > MAX_IMPORT_TEXT
+  return (
+    <Card>
+      <label htmlFor="import-text" className="mb-1.5 block text-sm font-medium text-ink">
+        카드 승인·은행 입출금 문자
+      </label>
+      <textarea
+        id="import-text"
+        value={text}
+        onChange={(e) => onChange(e.target.value)}
+        rows={7}
+        placeholder={TEXT_PLACEHOLDER}
+        className="min-h-40 w-full resize-y rounded-xl bg-surface px-4 py-3 text-base text-ink ring-1 ring-line transition-shadow outline-none placeholder:text-ink-subtle focus:ring-2 focus:ring-accent-strong sm:text-[15px]"
+      />
+      <div className="mt-3 flex items-center gap-3">
+        <p className={cn('min-w-0 flex-1 text-xs', tooLong ? 'text-expense' : 'text-ink-muted')}>
+          {text.length.toLocaleString()} / {MAX_IMPORT_TEXT.toLocaleString()}자
+        </p>
+        <Button onClick={onRead} disabled={pending || text.trim() === '' || tooLong}>
+          {pending ? '읽는 중…' : '문자 읽기'}
+        </Button>
+      </div>
+      <ul className="mt-4 space-y-1 border-t border-line pt-4 text-xs text-ink-muted">
+        <li>· 문자는 저장하지 않아요. 날짜·가게 이름·금액만 읽고 바로 버려요.</li>
+        <li>· 안드로이드에서 앱을 설치했다면 문자 앱의 &lsquo;공유&rsquo;에서 같이가를 골라도 돼요.</li>
+        <li>· 승인취소 문자는 빼 두고, 외화 결제는 직접 입력해 주세요.</li>
+      </ul>
+      {pending && (
+        <div className="mt-4">
+          <LoadingState lines={2} label="문자를 읽는 중" />
         </div>
       )}
       {error && (
@@ -465,6 +602,7 @@ function SamplesTable({ preview }: { preview: ImportPreview }) {
 
 function PreviewList({
   preview,
+  unit,
   shared,
   categories,
   picks,
@@ -474,12 +612,15 @@ function PreviewList({
   children,
 }: {
   preview: ImportPreview
+  /** 행을 부르는 이름: 파일은 "줄", 결제 문자는 "문자" */
+  unit: string
   shared: boolean
   categories: Category[]
   picks: Record<number, Pick>
   onPick: (rowNumber: number, change: Partial<Pick>) => void
   onPickAll: (change: Partial<Pick>, filter: (row: ImportPreviewRow) => boolean) => void
-  onEditMapping: () => void
+  /** 파일만: 열 다시 고르기 */
+  onEditMapping?: () => void
   children: ReactNode
 }) {
   const counts = useMemo(() => {
@@ -505,9 +646,11 @@ function PreviewList({
       className="mt-4 p-3 sm:p-5"
       title={<span className="px-2 sm:px-0">미리보기</span>}
       action={
-        <Button variant="ghost" onClick={onEditMapping} className="h-9 px-3">
-          열 다시 고르기
-        </Button>
+        onEditMapping && (
+          <Button variant="ghost" onClick={onEditMapping} className="h-9 px-3">
+            열 다시 고르기
+          </Button>
+        )
       }
     >
       <div className="space-y-3 px-2 sm:px-0">
@@ -547,13 +690,17 @@ function PreviewList({
       </div>
 
       {preview.rows.length === 0 ? (
-        <EmptyState title="가져올 내역이 없어요" description="고른 열이 맞는지 확인해 보세요." />
+        <EmptyState
+          title="가져올 내역이 없어요"
+          description={onEditMapping ? '고른 열이 맞는지 확인해 보세요.' : '결제 문자를 그대로 붙여넣었는지 확인해 보세요.'}
+        />
       ) : (
         <ul className="mt-2 divide-y divide-line">
           {preview.rows.map((row) => (
             <PreviewRowItem
               key={row.rowNumber}
               row={row}
+              unit={unit}
               shared={shared}
               categories={categories}
               pick={picks[row.rowNumber]}
@@ -568,12 +715,14 @@ function PreviewList({
 
 function PreviewRowItem({
   row,
+  unit,
   shared,
   categories,
   pick,
   onPick,
 }: {
   row: ImportPreviewRow
+  unit: string
   shared: boolean
   categories: Category[]
   pick: Pick | undefined
@@ -593,7 +742,7 @@ function PreviewRowItem({
         disabled={!pick}
         onChange={(e) => onPick({ selected: e.target.checked })}
         className="mt-1 size-5 shrink-0 accent-accent disabled:opacity-40"
-        aria-label={`${row.rowNumber}번째 줄 가져오기`}
+        aria-label={`${row.rowNumber}번째 ${unit} 가져오기`}
       />
       <div className={cn('min-w-0 flex-1 space-y-2', dimmed && 'opacity-60')}>
         <label htmlFor={checkboxId} className="flex items-start gap-3">
@@ -603,7 +752,7 @@ function PreviewRowItem({
               {badge && <Badge tone={badge.tone}>{badge.label}</Badge>}
             </span>
             <span className="block text-xs text-ink-muted">
-              {row.date ? formatDay(row.date) : '날짜 없음'} · {row.rowNumber}번째 줄
+              {row.date ? formatDay(row.date) : '날짜 없음'} · {row.rowNumber}번째 {unit}
             </span>
           </span>
           {row.amount != null && <Amount value={row.amount} type={row.type} className="shrink-0 text-[15px]" />}
@@ -612,7 +761,7 @@ function PreviewRowItem({
         {pick && (
           <div className="flex flex-wrap gap-2">
             <select
-              aria-label={`${row.rowNumber}번째 줄 카테고리`}
+              aria-label={`${row.rowNumber}번째 ${unit} 카테고리`}
               value={pick.categoryId ?? ''}
               onChange={(e) => onPick({ categoryId: e.target.value ? Number(e.target.value) : null })}
               className={cn(selectClass, 'h-10 flex-1 sm:max-w-56 sm:flex-none')}
@@ -624,7 +773,7 @@ function PreviewRowItem({
             </select>
             {shared && (
               <SegmentedControl
-                label={`${row.rowNumber}번째 줄 공개 범위`}
+                label={`${row.rowNumber}번째 ${unit} 공개 범위`}
                 options={[
                   { value: 'BOOK', label: '공유' },
                   { value: 'PRIVATE', label: '나만 보기' },

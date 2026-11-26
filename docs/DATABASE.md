@@ -377,8 +377,8 @@ user_id(PK·FK), default_book_id(FK books NULL), week_start_day INT DEFAULT 0 (0
 | id | BIGINT IDENTITY | PK |
 | book_id | BIGINT | FK books |
 | user_id | BIGINT | FK users — 가져온 사람. **본인만** 기록을 보고 되돌린다(다른 구성원에게 건수·파일 이름 비노출) |
-| source | VARCHAR(20) | `FILE`(명세서 파일) / `TEXT`(결제 문자, 3단계) — `ck_import_batches_source` |
-| file_name | VARCHAR(200) NULL | 올린 파일 이름(경로·제어문자 제거, 표시용). 파일 자체는 저장하지 않음 |
+| source | VARCHAR(20) | `FILE`(명세서 파일) / `TEXT`(결제 문자 붙여넣기·공유받기, D-54) — `ck_import_batches_source` |
+| file_name | VARCHAR(200) NULL | 올린 파일 이름(경로·제어문자 제거, 표시용). 파일 자체는 저장하지 않음. `TEXT` 는 NULL(문자 원문도 저장하지 않음) |
 | row_count | INT | 이 묶음으로 등록한 거래 수 (`>= 0`) |
 | created_at | TIMESTAMPTZ | |
 | reverted_at | TIMESTAMPTZ NULL | 되돌린 시각. 정산(REQUESTED/COMPLETED)에 포함된 거래는 지우지 않고 남긴다 |

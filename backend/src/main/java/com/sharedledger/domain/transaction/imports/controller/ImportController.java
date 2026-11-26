@@ -22,6 +22,7 @@ import com.sharedledger.domain.transaction.imports.dto.ImportDtos.CommitResponse
 import com.sharedledger.domain.transaction.imports.dto.ImportDtos.PreviewOptions;
 import com.sharedledger.domain.transaction.imports.dto.ImportDtos.PreviewResponse;
 import com.sharedledger.domain.transaction.imports.dto.ImportDtos.RevertResponse;
+import com.sharedledger.domain.transaction.imports.dto.ImportDtos.TextPreviewRequest;
 import com.sharedledger.domain.transaction.imports.service.ImportService;
 import com.sharedledger.global.response.ApiResponse;
 import com.sharedledger.global.security.AuthUser;
@@ -32,7 +33,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 
-@Tag(name = "Imports", description = "카드·은행 명세서 가져오기")
+@Tag(name = "Imports", description = "카드·은행 명세서·결제 문자 가져오기")
 @RestController
 @RequestMapping("/api/v1/books/{bookId}/imports")
 @RequiredArgsConstructor
@@ -54,6 +55,14 @@ public class ImportController {
                                                 @RequestParam(required = false) Integer deposit) {
         PreviewOptions options = new PreviewOptions(sheet, headerRow, date, title, amount, withdrawal, deposit);
         return ApiResponse.ok(importService.preview(bookId, me.id(), file, options));
+    }
+
+    @Operation(summary = "결제 문자 미리보기",
+            description = "카드 승인·은행 입출금 문자를 붙여넣은 글(20,000자)에서 거래 후보를 찾는다. 원문은 저장하지 않는다")
+    @PostMapping("/text-preview")
+    public ApiResponse<PreviewResponse> previewText(@CurrentUser AuthUser me, @PathVariable Long bookId,
+                                                    @Valid @RequestBody TextPreviewRequest request) {
+        return ApiResponse.ok(importService.previewText(bookId, me.id(), request.text()));
     }
 
     @Operation(summary = "가져오기 등록", description = "고른 행을 거래로 등록한다. 이미 가져온 행은 건너뛴다 (최대 500건)")
