@@ -62,7 +62,11 @@ export interface ImportCommitRow {
   categoryId: number | null
 }
 
+export type ImportSource = 'FILE' | 'TEXT'
+
 export interface ImportCommitBody {
+  /** FILE = 명세서 파일(기본), TEXT = 결제 문자 (D-54) */
+  source: ImportSource
   fileName: string | null
   paymentMethodId: number | null
   rows: ImportCommitRow[]
@@ -70,7 +74,7 @@ export interface ImportCommitBody {
 
 export interface ImportBatch {
   id: number
-  source: 'FILE' | 'TEXT'
+  source: ImportSource
   fileName: string | null
   rowCount: number
   remaining: number
@@ -85,6 +89,7 @@ const SLOW = 60_000
 
 export const MAX_IMPORT_ROWS = 500
 export const MAX_IMPORT_BYTES = 5 * 1024 * 1024
+export const MAX_IMPORT_TEXT = 20_000
 
 export const importsApi = {
   preview: (bookId: number, file: File, options: ImportOptions = {}) => {
@@ -100,6 +105,9 @@ export const importsApi = {
       timeout: SLOW,
     })
   },
+  /** 결제 문자 붙여넣기 (D-54). 원문은 서버에 남지 않는다 */
+  previewText: (bookId: number, text: string) =>
+    request<ImportPreview>({ method: 'POST', url: `${base(bookId)}/text-preview`, data: { text }, timeout: SLOW }),
   commit: (bookId: number, body: ImportCommitBody) =>
     request<{ batchId: number; created: number; skipped: number }>({
       method: 'POST',

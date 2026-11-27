@@ -313,6 +313,7 @@ Supabase Pro 플랜은 일일 자동 백업을 제공한다 (대시보드 → Da
 - [ ] 모니터링: `/actuator/health` 를 서버 안에서 주기 확인, `journalctl -u shared-ledger` 로그. 밖에서는 `GET /api/v1/system/ping`(200) 을 업타임 감시 서비스에 등록
 - [ ] 가입 이메일 인증(D-50, V9): 배포 전 DB 백업(§7.1). 배포하면 기존 이메일 가입자 중 메일 소유가 확인되지 않은 계정(간편 로그인 연결 없음)은 다음 로그인 때 인증 메일을 받고, 인증할 때까지 "이메일을 인증해 주세요" 화면만 본다. Gmail 일일 발송 한도(무료 약 500통)를 넘지 않는지 가입 추이를 본다
 - [ ] 미인증 계정 정리(D-53, V10): 배포 전 DB 백업(§7.1). 서버가 뜨고 5분 뒤부터 1시간마다 돈다(`app.email-verification.cleanup-*`, 한 번에 50계정). 첫 실행 때 **이 기능 전에 가입한 미인증 계정에 인증 요청 메일을 한 번씩** 보낸다(지우지 않음) — 대상 수는 배포 전에 `select count(*) from ledger.users where email_verified_at is null and deleted_at is null and email is not null` 로 확인하고, 수백 통이면 Gmail 한도를 생각해 나눠 보내지는지(1시간에 50통) 본다. 새 가입 계정은 7일 뒤 삭제, 2일 전 안내. 로그 `journalctl -u shared-ledger | grep '미인증 계정'`. 서버를 여러 대로 늘리면 한 대에서만 돌게 바꾼다
+- [ ] 결제 문자 공유받기(D-54): `deploy/nginx.conf` 에 `location = /share`(접속 기록 끄기) 가 생겼다 — 서버 nginx 파일에도 옮긴다(아래 "안전하게 바꾸는 법"). 확인 `curl -sI https://<도메인>/share` 200, 이후 `/var/log/nginx/access.log` 에 `/share` 줄이 없어야 한다. DB 변경 없음
 - [ ] 보안 헤더(D-49): `curl -sI https://<도메인>/ | grep -iE 'content-security|permissions-policy|server:'` → CSP·Permissions-Policy 가 있고 `Server: nginx` 에 버전이 없어야 한다. `deploy/nginx.conf`·`deploy/shared-ledger.service` 를 바꾼 배포는 서버의 설정 파일에도 같은 부분을 옮기고 `sudo nginx -t && sudo systemctl reload nginx` / `sudo systemctl daemon-reload && sudo systemctl restart shared-ledger`
   - 서버 파일 위치: nginx `/etc/nginx/conf.d/shared-ledger.conf`(§5.3, `sites-enabled` 아님), systemd `/etc/systemd/system/shared-ledger.service`
   - 안전하게 바꾸는 법 (v2.1.0-beta.10 배포 때 사용): 이전 태그의 템플릿에 도메인만 바꾼 것과 서버 파일이 **같을 때만** 새 템플릿으로 교체한다. 다르면 서버에서 직접 고친 부분이 있다는 뜻이니 손으로 옮긴다. 교체 전 원본은 `<파일>.bak-YYYYMMDD-HHMM`(UTC)로 남기고, `nginx -t` 가 실패하면 원본으로 되돌린다. 백업 파일 이름이 `.conf` 로 끝나지 않아야 nginx 가 함께 읽지 않는다
@@ -321,7 +322,6 @@ Supabase Pro 플랜은 일일 자동 백업을 제공한다 (대시보드 → Da
 
 ## 9. 아직 하지 않은 것 (필요 시)
 
-- 인증하지 않은 가입 계정 정리 — 지금은 남의 이메일로 가입해 둔 계정이 그 이메일을 차지한다. 진짜 주인은 비밀번호 재설정으로 되찾을 수 있다(D-50). 일정 기간 인증하지 않은 계정을 지우는 작업은 필요해지면 추가
 - 컨테이너(Docker) 이미지 — 이 개발 PC 에서 Docker 를 쓸 수 없어 만들지 않았다
 - CI/CD 파이프라인 (빌드·테스트·배포 자동화)
 - 영수증 첨부용 Supabase Storage (D-14, MVP 이후)

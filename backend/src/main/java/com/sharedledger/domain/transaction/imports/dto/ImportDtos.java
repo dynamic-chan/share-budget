@@ -10,6 +10,7 @@ import com.sharedledger.domain.transaction.entity.Visibility;
 import com.sharedledger.domain.transaction.imports.entity.ImportBatch;
 import com.sharedledger.domain.transaction.imports.entity.ImportSource;
 import com.sharedledger.domain.transaction.imports.parser.ColumnMapping;
+import com.sharedledger.domain.transaction.imports.parser.PaymentTextParser;
 
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.DecimalMin;
@@ -81,6 +82,14 @@ public final class ImportDtos {
                                   List<List<String>> samples, List<PreviewRow> rows) {
     }
 
+    /** 결제 문자 붙여넣기 (D-35 3단계). 원문은 저장하지 않는다 */
+    public record TextPreviewRequest(
+            @NotBlank(message = "결제 문자를 붙여넣어 주세요.")
+            @Size(max = PaymentTextParser.MAX_TEXT_LENGTH, message = "한 번에 20,000자까지 붙여넣을 수 있어요.")
+            String text
+    ) {
+    }
+
     // ------------------------------------------------------------------ 등록
 
     public record CommitRow(
@@ -95,8 +104,12 @@ public final class ImportDtos {
     ) {
     }
 
-    /** paymentMethodId 는 이번에 가져오는 거래 전부에 적용 (예: 이 카드) */
+    /**
+     * paymentMethodId 는 이번에 가져오는 거래 전부에 적용 (예: 이 카드).
+     * source 는 FILE(명세서, 기본) 또는 TEXT(결제 문자)
+     */
     public record CommitRequest(
+            ImportSource source,
             @Size(max = 200) String fileName,
             Long paymentMethodId,
             @NotEmpty(message = "가져올 내역을 골라 주세요.") @Size(max = MAX_ROWS, message = "한 번에 500건까지 가져올 수 있어요.")

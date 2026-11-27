@@ -40,6 +40,9 @@ export const router = createBrowserRouter([
       { path: '/verify-email', lazy: page(() => import('@/pages/auth/VerifyEmailPage'), (m) => m.VerifyEmailPage) },
       { path: '/terms', lazy: page(() => import('@/pages/legal/LegalPages'), (m) => m.TermsPage) },
       { path: '/privacy', lazy: page(() => import('@/pages/legal/LegalPages'), (m) => m.PrivacyPage) },
+      // 안드로이드 문자 앱에서 결제 문자 공유받기 (D-54). 문자를 주소에서 먼저 치운 뒤 로그인을 직접 확인하므로
+      // RequireAuth 밖에 둔다 (RequireAuth 는 비로그인이면 주소 전체를 로그인 화면 redirect 에 싣는다)
+      { path: '/share', lazy: page(() => import('@/pages/transactions/ShareTargetPage'), (m) => m.ShareTargetPage) },
       {
         element: <RequireAuth />,
         children: [
