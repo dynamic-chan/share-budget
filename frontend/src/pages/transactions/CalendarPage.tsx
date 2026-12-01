@@ -2,13 +2,14 @@ import { useQuery } from '@tanstack/react-query'
 import type { ReactNode } from 'react'
 import { useSearchParams } from 'react-router'
 import { toApiError } from '@/api/client'
-import { transactionsApi } from '@/api/transactions'
+import { transactionsApi, type TransactionFilter } from '@/api/transactions'
 import { PageHeader } from '@/components/layout/PageHeader'
 import { Amount } from '@/components/ui/Amount'
 import { ButtonLink } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
 import { Icon } from '@/components/ui/Icon'
 import { MonthNavigator } from '@/components/ui/MonthNavigator'
+import { Switch } from '@/components/ui/Switch'
 import { EmptyState, ErrorState, LoadingState } from '@/components/ui/StateViews'
 import { useScopedBook } from '@/features/books/hooks'
 import { useCalendar } from '@/features/transactions/hooks'
@@ -21,10 +22,16 @@ import { formatNumber } from '@/lib/format'
 import { queryKeys } from '@/lib/queryKeys'
 import { usePrefsStore } from '@/stores/prefsStore'
 
-/** 월별 달력 (/books/:bookId/calendar?month=YYYY-MM&date=YYYY-MM-DD) */
+/**
+ * 월별 달력 (/books/:bookId/calendar?month=YYYY-MM&date=YYYY-MM-DD).
+ * 공유 가계부는 홈·통계와 같은 ‘내 나만 보기 포함’ 스위치를 따른다 (D-42): 끄면 합계·날짜별 목록 모두 함께 보기 거래만.
+ */
 export function CalendarPage() {
   const book = useScopedBook()
-  const includeMyPrivate = usePrefsStore((s) => s.includeMyPrivate)
+  const shared = book.type === 'SHARED'
+  const includeMyPrivateSetting = usePrefsStore((s) => s.includeMyPrivate)
+  const setIncludeMyPrivate = usePrefsStore((s) => s.setIncludeMyPrivate)
+  const includeMyPrivate = !shared || includeMyPrivateSetting
   const [params, setParams] = useSearchParams()
   const month = isValidMonth(params.get('month')) ? params.get('month')! : thisMonth()
   const today = todayISO()
@@ -32,7 +39,7 @@ export function CalendarPage() {
     ? params.get('date')!
     : today.startsWith(month) ? today : `${month}-01`
 
-  const calendar = useCalendar(book.id, month)
+  const calendar = useCalendar(book.id, month, includeMyPrivate)
   const sums = new Map(calendar.data?.days.map((d) => [d.date, d]) ?? [])
 
   const setMonth = (m: string) => setParams({ month: m }, { replace: true })
@@ -47,6 +54,15 @@ export function CalendarPage() {
 
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <MonthNavigator month={month} onChange={setMonth} />
+        {shared && (
+          <Switch
+            checked={includeMyPrivate}
+            onChange={setIncludeMyPrivate}
+            label="내 나만 보기 포함"
+            description="홈·통계도 함께 바뀌어요. 다른 구성원의 나만 보기는 들어가지 않아요"
+            className="w-full rounded-xl bg-surface px-4 py-2.5 ring-1 ring-line sm:w-auto sm:gap-5"
+          />
+        )}
       </div>
 
       {calendar.data && (
@@ -60,8 +76,7 @@ export function CalendarPage() {
         <PrivateSumNote
           income={calendar.data.privateIncome}
           expense={calendar.data.privateExpense}
-          mode="included"
-          hint={includeMyPrivate ? undefined : '홈·통계에는 공개 거래만 집계돼요 (‘내 나만 보기 포함’으로 바꿀 수 있어요)'}
+          mode={includeMyPrivate ? 'included' : 'excluded'}
           className="-mt-2 mb-4 px-1"
         />
       )}
@@ -110,7 +125,7 @@ export function CalendarPage() {
         </div>
       </section>
 
-      <DayTransactions bookId={book.id} date={selected} shared={book.type === 'SHARED'} />
+      <DayTransactions bookId={book.id} date={selected} shared={shared} onlyShared={!includeMyPrivate} />
     </>
   )
 }
@@ -143,8 +158,9 @@ function SummaryTile({ label, value }: { label: string; value: ReactNode }) {
   )
 }
 
-function DayTransactions({ bookId, date, shared }: { bookId: number; date: string; shared: boolean }) {
-  const filter = { from: date, to: date }
+function DayTransactions({ bookId, date, shared, onlyShared }: { bookId: number; date: string; shared: boolean; onlyShared: boolean }) {
+  // 스위치를 끄면 위 합계와 같은 범위가 되도록 함께 보기 거래만
+  const filter: TransactionFilter = onlyShared ? { from: date, to: date, visibility: 'BOOK' } : { from: date, to: date }
   const list = useQuery({
     queryKey: queryKeys.tx.list(bookId, filter),
     queryFn: () => transactionsApi.list(bookId, filter, 0, 100),

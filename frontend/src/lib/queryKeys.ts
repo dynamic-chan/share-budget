@@ -20,7 +20,7 @@ export const queryKeys = {
     list: (bookId: number, filter: object) => ['tx', bookId, 'list', filter] as const,
     totals: (bookId: number, filter: object) => ['tx', bookId, 'totals', filter] as const,
     detail: (bookId: number, id: number) => ['tx', bookId, 'detail', id] as const,
-    calendar: (bookId: number, month: string) => ['tx', bookId, 'calendar', month] as const,
+    calendar: (bookId: number, month: string, includeMyPrivate: boolean) => ['tx', bookId, 'calendar', month, includeMyPrivate] as const,
   },
   /** 한 달 예산 (거래 변경 시 ['budgets', bookId] 로 무효화) */
   budget: (bookId: number, month: string) => ['budgets', bookId, month] as const,

@@ -294,15 +294,16 @@ public class TransactionService {
     }
 
     @Transactional(readOnly = true)
-    public CalendarResponse calendar(Long bookId, Long userId, YearMonth month) {
+    public CalendarResponse calendar(Long bookId, Long userId, YearMonth month, boolean includeMyPrivate) {
         Book book = bookAccessService.requireMember(bookId, userId).getBook();
         YearMonth target = month == null ? AppTime.thisMonth(clock) : month;
         LocalDate from = target.atDay(1);
         LocalDate to = target.atEndOfMonth();
-        List<DailySum> days = dailySums(bookId, userId, from, to);
+        // 개인 가계부는 거래가 모두 내 PRIVATE 라 스위치와 무관하게 전부
+        List<DailySum> days = dailySums(bookId, userId, from, to, book.isPersonal() || includeMyPrivate);
         BigDecimal income = days.stream().map(DailySum::income).reduce(BigDecimal.ZERO, BigDecimal::add);
         BigDecimal expense = days.stream().map(DailySum::expense).reduce(BigDecimal.ZERO, BigDecimal::add);
-        // 공유 가계부: 위 합계에 들어간 내 PRIVATE 거래 금액 (통계·대시보드에는 빠진다는 안내용, D-28). 개인 가계부는 0
+        // 공유 가계부: 이 달 내 PRIVATE 거래 금액 (합계에 들어갔는지·빠졌는지 안내용, D-28·D-42). 개인 가계부는 0
         List<BookTypeSum> mine = book.isShared()
                 ? statisticsRepository.myPrivateByBookAndType(List.of(bookId), userId, from, to)
                 : List.of();
@@ -314,7 +315,7 @@ public class TransactionService {
     public SummaryResponse summary(Long bookId, Long userId, LocalDate from, LocalDate to) {
         bookAccessService.requireMember(bookId, userId);
         validateRange(from, to);
-        List<DailySum> days = dailySums(bookId, userId, from, to);
+        List<DailySum> days = dailySums(bookId, userId, from, to, true);
         BigDecimal income = days.stream().map(DailySum::income).reduce(BigDecimal.ZERO, BigDecimal::add);
         BigDecimal expense = days.stream().map(DailySum::expense).reduce(BigDecimal.ZERO, BigDecimal::add);
         return new SummaryResponse(from, to, income, expense, income.subtract(expense));
@@ -418,8 +419,8 @@ public class TransactionService {
         return sums.stream().filter(x -> x.type() == type).map(BookTypeSum::total).reduce(BigDecimal.ZERO, BigDecimal::add);
     }
 
-    private List<DailySum> dailySums(Long bookId, Long userId, LocalDate from, LocalDate to) {
-        return transactionRepository.dailySums(bookId, userId, from, to).stream()
+    private List<DailySum> dailySums(Long bookId, Long userId, LocalDate from, LocalDate to, boolean includeMine) {
+        return transactionRepository.dailySums(bookId, userId, from, to, includeMine).stream()
                 .map(r -> new DailySum(r.getDate(), MoneyUtils.nullToZero(r.getIncome()), MoneyUtils.nullToZero(r.getExpense())))
                 .toList();
     }

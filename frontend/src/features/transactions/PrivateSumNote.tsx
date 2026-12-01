@@ -4,9 +4,9 @@ import { formatSignedAmount } from '@/lib/format'
 
 /**
  * 공유 가계부의 내 ‘나만 보기’ 거래 금액 안내 (D-28·D-42).
- * 홈 카드·통계는 기본으로 공개 거래만, 달력은 내 나만 보기 거래까지 더하므로 두 숫자가 왜 다른지 본인에게만 알려 준다.
- * - excluded: 이 합계에서 빠져 있음 (홈 공유 카드, 스위치 꺼짐)
- * - included: 이 합계에 들어 있음 (달력, 스위치 켠 홈 공유 카드)
+ * 홈·통계·달력은 ‘내 나만 보기 포함’ 스위치에 따라 내 나만 보기 거래를 넣거나 빼므로, 그 금액을 본인에게만 알려 준다.
+ * - excluded: 이 합계에서 빠져 있음 (스위치 꺼짐)
+ * - included: 이 합계에 들어 있음 (스위치 켬)
  */
 export function PrivateSumNote({ income, expense, mode, hint, className }: {
   income: number

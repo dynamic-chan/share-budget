@@ -123,8 +123,9 @@ public class TransactionController {
     @Operation(summary = "월별 달력", description = "일자별 수입·지출 합계 + 월 합계. month 미지정 시 이번 달 (YYYY-MM)")
     @GetMapping("/calendar")
     public ApiResponse<CalendarResponse> calendar(@CurrentUser AuthUser me, @PathVariable Long bookId,
-                                                  @RequestParam(required = false) @DateTimeFormat(pattern = "yyyy-MM") YearMonth month) {
-        return ApiResponse.ok(transactionService.calendar(bookId, me.id(), month));
+                                                  @RequestParam(required = false) @DateTimeFormat(pattern = "yyyy-MM") YearMonth month,
+                                                  @RequestParam(defaultValue = "true") boolean includeMyPrivate) {
+        return ApiResponse.ok(transactionService.calendar(bookId, me.id(), month, includeMyPrivate));
     }
 
     @Operation(summary = "기간 합계")
