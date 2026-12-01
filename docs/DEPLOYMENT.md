@@ -172,7 +172,7 @@ PaaS 를 쓰더라도 **같은 상위 도메인의 커스텀 도메인**을 연�
 | 비밀번호 | 새로 생성한 강한 비밀번호. 개발 DB 비밀번호 재사용 금지 |
 | 네트워크 | Database → Network restrictions 에서 백엔드 서버 IP 만 허용 |
 | 연결 수 | `DB_POOL_SIZE` 는 pooler 허용 연결 수보다 작게 (기본 5) |
-| 백업 | Pro 플랜 일일 백업 + 배포 전 수동 덤프 (§7) |
+| 백업 | 운영 서버의 매일 자동 덤프(§7.2, 무료 플랜이라 Supabase 백업 없음) + 배포 전 수동 덤프(§7.1). Pro 로 올리면 Supabase 일일 백업도 |
 
 스키마·테이블은 백엔드가 처음 기동할 때 Flyway 가 만든다 (`ledger` 스키마, V1~). 직접 SQL 을 실행하지 않는다.
 
@@ -299,7 +299,32 @@ pg_restore --no-owner --dbname="<접속 문자열>" ledger-YYYYMMDD-HHMM.dump
 - 저장 위치 `/var/backups/shared-ledger/` (폴더 700, 파일 600 — `umask 077`), 파일 이름 `ledger-YYYYMMDD-HHMM-before-V{n}.dump`(UTC)
 - 덤프 후 `pg_restore --list` 로 표 개수와 `flyway_schema_history` 가 들어 있는지 확인한다
 
-Supabase Pro 플랜은 일일 자동 백업을 제공한다 (대시보드 → Database → Backups). 수동 덤프는 배포 직전 안전장치다.
+Supabase Pro 플랜은 일일 자동 백업을 제공한다 (대시보드 → Database → Backups). 지금은 **무료 플랜이라 Supabase 백업이 없다** → §7.2 의 매일 자동 덤프가 유일한 정기 백업이다. 수동 덤프는 배포 직전 안전장치다.
+
+### 7.2 매일 자동 백업 (2026-12-01 부터)
+
+파일: `deploy/backup/ledger-backup.sh`(→ `/usr/local/sbin/`), `shared-ledger-backup.service`·`.timer`(→ `/etc/systemd/system/`)
+
+- 매일 **18:30 UTC(한국 새벽 3:30)** ±10분. 서버가 꺼져 있어 놓치면 켜진 뒤 바로 한 번(`Persistent=true`)
+- 덤프 → `pg_restore --list` 의 표 개수가 지금 DB 의 표 개수와 같고 `flyway_schema_history` 데이터가 있는지 검증 → 통과해야 저장. 실패하면 서비스가 failed 로 남고 오래된 백업도 지우지 않는다
+- 보관 `/var/backups/shared-ledger/`: `daily/` 14일, `weekly/`(일요일) 60일, `monthly/`(1일) 400일 — 주간·월간은 하드 링크라 공간을 더 쓰지 않는다. 배포 전 수동 덤프(`ledger-*-before-V*.dump`, 폴더 바로 아래)는 지우지 않는다
+- 마지막 성공 시각: `/var/backups/shared-ledger/last-success`
+
+```bash
+# 설치 (처음 한 번, 저장소 루트의 파일을 서버 /tmp 로 올린 뒤)
+sudo install -o root -g root -m 755 /tmp/ledger-backup.sh /usr/local/sbin/ledger-backup.sh
+sudo install -o root -g root -m 644 /tmp/shared-ledger-backup.service /tmp/shared-ledger-backup.timer /etc/systemd/system/
+sudo systemctl daemon-reload && sudo systemctl enable --now shared-ledger-backup.timer
+sudo systemctl start shared-ledger-backup          # 지금 한 번 돌려 확인
+
+# 확인
+systemctl list-timers shared-ledger-backup.timer   # 다음 실행 시각
+systemctl status shared-ledger-backup --no-pager   # 마지막 결과 (failed 면 아래 로그)
+journalctl -u shared-ledger-backup -n 20 --no-pager
+sudo cat /var/backups/shared-ledger/last-success   # 하루 넘게 지났으면 이상
+```
+
+복구는 §7.1 의 `pg_restore` 와 같다(새 프로젝트 또는 비운 `ledger` 스키마에). 서버 디스크에만 있으므로 **서버를 잃으면 백업도 잃는다** — 서버 밖 사본은 §9.
 
 ## 8. 운영 체크리스트
 
@@ -308,6 +333,7 @@ Supabase Pro 플랜은 일일 자동 백업을 제공한다 (대시보드 → Da
 - [ ] `/etc/shared-ledger/backend.env` 권한 600, 저장소에 커밋하지 않음
 - [ ] 운영용 `JWT_SECRET`·DB 비밀번호를 새로 생성 (개발 값 재사용 금지)
 - [ ] Supabase Data API 비활성화, 네트워크 제한, Pro 플랜 백업
+- [ ] 매일 자동 백업(§7.2): `systemctl list-timers shared-ledger-backup.timer` 에 다음 실행이 있고, `last-success` 가 하루 안. 가끔 하나를 골라 복구 연습
 - [ ] 로그인 무차별 대입 방어(D-29)는 **서버 메모리** 기준 — 백엔드를 여러 대로 늘리면 Redis 등으로 이전 필요
 - [ ] `JWT_SECRET` 을 바꾸면 발급된 Access Token(30분)이 모두 무효가 된다. Refresh Token 은 DB 기반이라 영향 없음 → 사용자는 자동 재발급으로 계속 사용
 - [ ] 모니터링: `/actuator/health` 를 서버 안에서 주기 확인, `journalctl -u shared-ledger` 로그. 밖에서는 `GET /api/v1/system/ping`(200) 을 업타임 감시 서비스에 등록
@@ -322,6 +348,8 @@ Supabase Pro 플랜은 일일 자동 백업을 제공한다 (대시보드 → Da
 
 ## 9. 아직 하지 않은 것 (필요 시)
 
+- DB 백업의 서버 밖 사본 — 지금 매일 백업(§7.2)은 같은 서버 디스크에만 있다
+- 외부 가동 감시(업타임 알림) — `GET /api/v1/system/ping` 을 감시 서비스에 등록
 - 컨테이너(Docker) 이미지 — 이 개발 PC 에서 Docker 를 쓸 수 없어 만들지 않았다
 - CI/CD 파이프라인 (빌드·테스트·배포 자동화)
 - 영수증 첨부용 Supabase Storage (D-14, MVP 이후)

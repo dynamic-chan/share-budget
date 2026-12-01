@@ -1,0 +1,17 @@
+# Shared Ledger 운영 DB 매일 백업 시각
+# 위치: /etc/systemd/system/shared-ledger-backup.timer
+# 적용: sudo systemctl daemon-reload && sudo systemctl enable --now shared-ledger-backup.timer
+# 확인: systemctl list-timers shared-ledger-backup.timer
+
+[Unit]
+Description=Daily Shared Ledger DB backup
+
+[Timer]
+# 매일 18:30 UTC = 한국 시각 새벽 3:30 (사용이 가장 적은 때)
+OnCalendar=*-*-* 18:30:00 UTC
+RandomizedDelaySec=10min
+# 서버가 꺼져 있어 놓쳤으면 켜진 뒤 바로 한 번
+Persistent=true
+
+[Install]
+WantedBy=timers.target
