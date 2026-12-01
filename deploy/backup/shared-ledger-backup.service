@@ -1,0 +1,22 @@
+# Shared Ledger 운영 DB 매일 백업 — 직접 실행하지 않고 shared-ledger-backup.timer 가 부른다
+# 위치: /etc/systemd/system/shared-ledger-backup.service
+# 지금 한 번 돌리기: sudo systemctl start shared-ledger-backup  /  결과: journalctl -u shared-ledger-backup
+
+[Unit]
+Description=Shared Ledger DB backup (pg_dump ledger schema)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+# backend.env 가 root 600 이라 root 로 읽는다. 쓰기는 백업 폴더만
+ExecStart=/usr/local/sbin/ledger-backup.sh
+Nice=10
+IOSchedulingClass=idle
+TimeoutStartSec=15min
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+# 홈 폴더는 빈 것으로 보이게 (libpq 가 ~/.postgresql 을 찾아도 "없음"으로 처리)
+ProtectHome=tmpfs
+ReadWritePaths=/var/backups/shared-ledger
