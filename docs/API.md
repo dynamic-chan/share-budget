@@ -182,7 +182,7 @@
 | ✅ | PUT | /books/{bookId}/transactions/{txId} | 👥 | 수정(작성자 또는 BOOK 거래의 ADMIN, D-08 / 정산 잠금 409 D-05 / `version` 불일치 409). 공개 범위는 작성자만 변경 |
 | ✅ | DELETE | /books/{bookId}/transactions/{txId} | 👥 | 삭제(소프트) |
 | ✅ | PATCH | /books/{bookId}/transactions/visibility | 👥 | 공개 범위 일괄 변경 (D-46, 공유 가계부만 — 개인 400 `PERSONAL_BOOK_RESTRICTED`). 본문 `{transactionIds(1~100), visibility}` → `{changed, unchanged}`. 내가 쓴 미정산 거래만, 하나라도 안 되면 전부 취소(남의 PRIVATE·없는 거래 404, 남의 거래 403, 정산 잠금 409). 함께 보기 지출 = 결제자 나·구성원 전원 1/N, 나만 보기 = 결제자·부담자 나 |
-| ✅ | GET | /books/{bookId}/calendar?month=YYYY-MM | 👥 | 일자별 수입·지출 합계 + 월 합계 (요청자가 볼 수 있는 거래 기준). `privateIncome`·`privateExpense` = 그중 내 PRIVATE 거래 금액(공유 가계부만, 통계·대시보드에는 빠진다는 안내용, D-28) |
+| ✅ | GET | /books/{bookId}/calendar?month=YYYY-MM&includeMyPrivate= | 👥 | 일자별 수입·지출 합계 + 월 합계. `includeMyPrivate`(기본 true) = 요청자가 볼 수 있는 거래 전부, `false` = 공유 가계부에서 BOOK 거래만(달력의 ‘내 나만 보기 포함’ 스위치, D-42 — 개인 가계부는 무관). 남의 PRIVATE 는 어느 쪽이든 없음. `privateIncome`·`privateExpense` = 이 달 내 PRIVATE 거래 금액(공유 가계부만, 합계에 들어갔는지·빠졌는지 안내용) |
 | ✅ | GET | /books/{bookId}/summary?from=&to= | 👥 | 기간 수입·지출 합계 |
 | ✅ | GET | /books/{bookId}/transactions/totals | 👥 | 목록과 같은 조건(`page,size` 제외)의 `count`·`income`·`expense`. 요청자가 볼 수 있는 거래만(남의 PRIVATE 제외). 거래 목록에 필터를 걸었을 때 위 합계로 사용 (D-42) |
 

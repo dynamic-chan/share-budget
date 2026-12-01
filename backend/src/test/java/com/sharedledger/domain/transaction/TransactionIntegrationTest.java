@@ -91,6 +91,33 @@ class TransactionIntegrationTest {
         }
 
         @Test
+        void 달력의_내_나만_보기_포함을_끄면_공유_거래만_합산하고_켜도_남의_PRIVATE_는_없다() throws Exception {
+            create(member, expense("비밀 선물", 50_000, Map.of("visibility", "PRIVATE")));
+            create(member, expense("공동 장보기", 30_000, Map.of()));
+            String calendar = "/api/v1/books/{id}/calendar?month=2026-11&includeMyPrivate=";
+
+            // 끔: 공유 거래만, 내 나만 보기 금액은 안내용으로 그대로 내려온다
+            api.get(member, calendar + "false", bookId)
+                    .andExpect(jsonPath("$.data.expense").value(30000))
+                    .andExpect(jsonPath("$.data.days[0].expense").value(30000))
+                    .andExpect(jsonPath("$.data.privateExpense").value(50000));
+            api.get(member, calendar + "true", bookId)
+                    .andExpect(jsonPath("$.data.expense").value(80000))
+                    .andExpect(jsonPath("$.data.days[0].expense").value(80000));
+            // 다른 구성원은 켜도 남의 PRIVATE 가 들어가지 않는다 (핵심 정책 4)
+            api.get(admin, calendar + "true", bookId)
+                    .andExpect(jsonPath("$.data.expense").value(30000))
+                    .andExpect(jsonPath("$.data.privateExpense").value(0));
+
+            // 개인 가계부는 거래가 모두 내 PRIVATE 라 꺼도 전부 보인다
+            api.post(member, "/api/v1/books/" + member.personalBookId() + "/transactions", expense("점심", 9_000, Map.of()))
+                    .andExpect(status().isCreated());
+            api.get(member, "/api/v1/books/{id}/calendar?month=2026-11&includeMyPrivate=false", member.personalBookId())
+                    .andExpect(jsonPath("$.data.expense").value(9000))
+                    .andExpect(jsonPath("$.data.privateExpense").value(0));
+        }
+
+        @Test
         void PRIVATE_거래의_결제자와_부담자는_요청과_무관하게_작성자_본인이다() throws Exception {
             Long id = create(member, expense("개인 지출", 10_000, Map.of("visibility", "PRIVATE",
                     "payerId", admin.id(), "shares", List.of(Map.of("userId", admin.id())))));

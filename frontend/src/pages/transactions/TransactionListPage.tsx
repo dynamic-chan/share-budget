@@ -73,7 +73,8 @@ export function TransactionListPage() {
     initialPageParam: 0,
     getNextPageParam: (last) => (last.hasNext ? last.page + 1 : undefined),
   })
-  const calendar = useCalendar(book.id, month)
+  // 거래 목록은 스위치와 무관하게 내가 볼 수 있는 거래 전부 (필터로 공개 범위를 고른다)
+  const calendar = useCalendar(book.id, month, true)
   const filtered = type !== 'ALL' || !!keyword || !!categoryId || !!memberId || !!visibility
   // 필터를 걸면 위 합계를 조건에 맞는 거래 기준으로 (통계에서 카테고리를 눌러 들어온 경우 등)
   const totals = useQuery({

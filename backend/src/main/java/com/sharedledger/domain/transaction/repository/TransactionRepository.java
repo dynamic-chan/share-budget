@@ -183,7 +183,11 @@ public interface TransactionRepository extends JpaRepository<Transaction, Long>,
         BigDecimal getExpense();
     }
 
-    /** 일자별 수입·지출 합계 (요청자가 볼 수 있는 거래 기준) */
+    /**
+     * 일자별 수입·지출 합계 (요청자가 볼 수 있는 거래 기준).
+     * {@code includeMine=false} 면 공유 거래(BOOK)만 — 공유 가계부 달력의 "내 나만 보기 포함" 끔 (D-42 보완).
+     * 다른 구성원의 PRIVATE 는 어느 쪽이든 들어가지 않는다.
+     */
     @Query("""
             select t.transactionDate as date,
                    sum(case when t.type = com.sharedledger.domain.transaction.entity.TransactionType.INCOME then t.amount end) as income,
@@ -191,12 +195,14 @@ public interface TransactionRepository extends JpaRepository<Transaction, Long>,
             from Transaction t
             where t.book.id = :bookId and t.deletedAt is null
               and t.transactionDate between :from and :to
-              and (t.visibility = com.sharedledger.domain.transaction.entity.Visibility.BOOK or t.author.id = :userId)
+              and (t.visibility = com.sharedledger.domain.transaction.entity.Visibility.BOOK
+                   or (:includeMine = true and t.author.id = :userId))
             group by t.transactionDate
             order by t.transactionDate
             """)
     List<DailySumRow> dailySums(@Param("bookId") Long bookId, @Param("userId") Long userId,
-                                @Param("from") LocalDate from, @Param("to") LocalDate to);
+                                @Param("from") LocalDate from, @Param("to") LocalDate to,
+                                @Param("includeMine") boolean includeMine);
 
     /**
      * 내가 마지막으로 거래를 기록한 가계부 (지금도 활성 구성원인, 삭제되지 않은 가계부만, 등록 시각 최신순).

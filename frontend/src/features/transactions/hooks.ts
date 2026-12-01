@@ -30,10 +30,10 @@ export function useMembers(bookId: number, enabled = true) {
   })
 }
 
-export function useCalendar(bookId: number, month: string) {
+export function useCalendar(bookId: number, month: string, includeMyPrivate: boolean) {
   return useQuery({
-    queryKey: queryKeys.tx.calendar(bookId, month),
-    queryFn: () => transactionsApi.calendar(bookId, month),
+    queryKey: queryKeys.tx.calendar(bookId, month, includeMyPrivate),
+    queryFn: () => transactionsApi.calendar(bookId, month, includeMyPrivate),
   })
 }
 

@@ -165,8 +165,9 @@ export const transactionsApi = {
       url: `${base(bookId)}/transactions/visibility`,
       data: { transactionIds, visibility },
     }),
-  calendar: (bookId: number, month: string) =>
-    request<CalendarData>({ method: 'GET', url: `${base(bookId)}/calendar`, params: { month } }),
+  /** includeMyPrivate=false 면 공유 가계부에서 공유 거래만 합산 (개인 가계부는 무관, D-42) */
+  calendar: (bookId: number, month: string, includeMyPrivate: boolean) =>
+    request<CalendarData>({ method: 'GET', url: `${base(bookId)}/calendar`, params: { month, includeMyPrivate } }),
 }
 
 export const referenceApi = {
